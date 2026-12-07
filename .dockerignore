@@ -1,0 +1,12 @@
+**
+!Dockerfile
+!Directory.Build.props
+!TrashTenor.Api/
+!TrashTenor.Api/**
+!TrashTenor.Shared/
+!TrashTenor.Shared/**
+**/bin/
+**/obj/
+**/*.db
+**/*.db-*
+**/*.user

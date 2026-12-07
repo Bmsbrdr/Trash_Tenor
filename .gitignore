@@ -1,0 +1,13 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.db
+*.db-*
+.env
+*.keystore
+*.jks
+artifacts/
+.tools/
+TestResults/

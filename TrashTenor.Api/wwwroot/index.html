@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#19372f">
+  <title>Trash Tenor · Abfallkalender</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell top-inner">
+      <a class="brand" href="/">
+        <svg class="brand-icon" width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="#e2bb64"/>
+          <path d="M8 11h16m-11 0V8h6v3m-9 0 1 13h10l1-13m-8 4v5m4-5v5" stroke="#19372f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Trash Tenor
+      </a>
+      <nav id="navigation" hidden aria-label="Hauptnavigation">
+        <a href="#termine" data-view="termine">Termine</a>
+        <a href="#verwaltung" data-view="verwaltung">Verwaltung</a>
+      </nav>
+    </div>
+  </header>
+  <main class="shell">
+    <div id="notice" class="notice" role="status" hidden></div>
+    <button id="retry" class="secondary" hidden>Erneut versuchen</button>
+    <section id="login" hidden aria-labelledby="login-title">
+      <form class="card login-card">
+        <h1 id="login-title">Abfallkalender öffnen</h1>
+        <label for="key">Zugangsschlüssel</label>
+        <input id="key" name="key" type="password" autocomplete="current-password" required>
+        <button class="primary">Öffnen</button>
+      </form>
+    </section>
+    <section id="termine" hidden aria-labelledby="dashboard-title">
+      <div class="heading">
+        <div><p class="eyebrow">Abfallkalender</p><h1 id="dashboard-title">Leerungstermine</h1></div>
+        <button id="refresh" class="secondary">Aktualisieren</button>
+      </div>
+      <section id="tomorrow" class="highlight" aria-labelledby="tomorrow-title" hidden>
+        <p class="eyebrow">Morgen ist Abholung</p>
+        <h2 id="tomorrow-title">Heute rausstellen</h2>
+        <ul id="reminders"></ul>
+      </section>
+      <div id="days" class="days" aria-busy="true"></div>
+    </section>
+    <section id="verwaltung" hidden aria-labelledby="settings-title">
+      <div class="heading">
+        <div><p class="eyebrow">Abfallkalender</p><h1 id="settings-title">Verwaltung</h1></div>
+      </div>
+      <div class="settings-grid">
+        <section class="card">
+          <h2>Kürzel</h2>
+          <form id="people-form" class="inline-form">
+            <div class="field"><label for="person-name">Neues Kürzel</label><input id="person-name" name="name" required maxlength="20" placeholder="z. B. A"></div>
+            <button class="primary">Hinzufügen</button>
+          </form>
+          <ul id="people-list" class="people-list"></ul>
+        </section>
+        <section class="card">
+          <h2>Adresse</h2>
+          <form id="settings-form" class="stack">
+            <div class="field"><label for="address">Straße und Hausnummer</label><input id="address" name="address" autocomplete="street-address" required maxlength="250"></div>
+            <div class="field postal"><label for="postal">Postleitzahl</label><input id="postal" name="postalCode" autocomplete="postal-code" inputmode="numeric" required pattern="[0-9]{5}" maxlength="5" title="Fünfstellige Postleitzahl"></div>
+            <button class="primary">Adresse speichern</button>
+          </form>
+        </section>
+        <section class="card">
+          <h2>Kalenderdatei importieren</h2>
+          <form id="import-form" class="stack">
+            <div class="field"><label for="file">Datei im Format .ics oder .ical</label><input id="file" name="file" type="file" accept=".ics,.ical,text/calendar" required></div>
+            <button class="primary">Importieren</button>
+          </form>
+        </section>
+        <section class="card">
+          <h2>Testkalender</h2>
+          <p>Der Testanbieter liefert Beispieltermine für die gespeicherte Adresse.</p>
+          <button id="provider-refresh" class="secondary">Beispieltermine abrufen</button>
+        </section>
+      </div>
+    </section>
+  </main>
+  <dialog id="chat" aria-labelledby="chat-title">
+    <header class="dialog-header">
+      <div><p class="eyebrow" id="chat-date"></p><h2 id="chat-title">Terminchat</h2></div>
+      <form method="dialog"><button class="secondary">Schließen</button></form>
+    </header>
+    <p id="chat-status" role="status" hidden></p>
+    <ol id="messages" class="messages"></ol>
+    <form id="chat-form" class="stack">
+      <div class="field"><label for="author">Dein Kürzel</label><select id="author" required></select></div>
+      <div class="field"><label for="message">Nachricht</label><textarea id="message" rows="2" required maxlength="2000"></textarea></div>
+      <button class="primary">Senden</button>
+    </form>
+  </dialog>
+</body>
+</html>

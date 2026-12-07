@@ -1,0 +1,148 @@
+using Android.App;
+using Android.Content;
+using Android.Runtime;
+using AndroidX.Work;
+using System.Diagnostics.CodeAnalysis;
+using TrashTenor.Shared;
+
+namespace TrashTenor.App.Platforms.Android;
+
+[Register("com/bmsbrdr/trashtenor/ReminderWorker")]
+public sealed class ReminderWorker(Context context, WorkerParameters parameters) : Worker(context, parameters)
+{
+    private const string WorkName = "trash-tenor-reminders";
+    private const string Channel = "trash-tenor-pickup";
+    private const int NotificationId = 1;
+    private const string DeliveredKey = "reminders.last-delivered";
+    private static readonly object DeliveryLock = new();
+    private static int connectionRevision;
+    private readonly CancellationTokenSource stopped = new();
+
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicConstructors, typeof(ReminderWorker))]
+    internal static void Schedule()
+    {
+        var network = new Constraints.Builder().SetRequiredNetworkType(NetworkType.Connected!).Build();
+        var request = (PeriodicWorkRequest)new PeriodicWorkRequest.Builder(
+            Java.Lang.Class.FromType(typeof(ReminderWorker)), 15, Java.Util.Concurrent.TimeUnit.Minutes!)
+            .SetConstraints(network)
+            .SetBackoffCriteria(BackoffPolicy.Exponential!, 30, Java.Util.Concurrent.TimeUnit.Seconds!)
+            .Build();
+        WorkManager.GetInstance(Platform.AppContext).EnqueueUniquePeriodicWork(WorkName, ExistingPeriodicWorkPolicy.Keep!, request);
+    }
+
+    internal static void Stop()
+    {
+        WorkManager.GetInstance(Platform.AppContext).CancelUniqueWork(WorkName);
+        ResetDelivery();
+    }
+
+    internal static void ResetDelivery()
+    {
+        lock (DeliveryLock)
+        {
+            connectionRevision++;
+            Preferences.Default.Remove(DeliveredKey);
+            CancelNotification(Platform.AppContext);
+        }
+    }
+
+    public override void OnStopped()
+    {
+        stopped.Cancel();
+        base.OnStopped();
+    }
+
+    public override Result DoWork()
+    {
+        try
+        {
+            return Check().GetAwaiter().GetResult();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            return ReminderRules.Window(DateTimeOffset.UtcNow) is null || stopped.IsCancellationRequested
+                ? Result.InvokeSuccess()
+                : Result.InvokeRetry();
+        }
+        catch (Exception ex) when (ex is System.Security.Cryptography.CryptographicException or Java.Security.GeneralSecurityException)
+        {
+            return Result.InvokeFailure();
+        }
+    }
+
+    private async Task<Result> Check()
+    {
+        if (ReminderRules.Window(DateTimeOffset.UtcNow) is null)
+            return Result.InvokeSuccess();
+
+        int revision;
+        lock (DeliveryLock)
+            revision = connectionRevision;
+
+        var connection = await HouseholdConnection.Load().ConfigureAwait(false);
+        if (connection is null)
+            return Result.InvokeSuccess();
+
+        var dashboard = await connection.GetDashboard(stopped.Token).ConfigureAwait(false);
+        if (dashboard is null)
+            return Result.InvokeSuccess();
+
+        lock (DeliveryLock)
+        {
+            if (revision != connectionRevision || stopped.IsCancellationRequested)
+                return Result.InvokeSuccess();
+
+            var now = DateTimeOffset.UtcNow;
+            var window = ReminderRules.Window(now);
+            var text = ReminderRules.Text(dashboard, now);
+            if (window is null || text is null)
+                CancelNotification(ApplicationContext);
+            else if (Preferences.Default.Get(DeliveredKey, "") != window && Notify(ApplicationContext, text))
+                Preferences.Default.Set(DeliveredKey, window);
+        }
+
+        return Result.InvokeSuccess();
+    }
+
+    private static void CancelNotification(Context context) =>
+        (context.GetSystemService(Context.NotificationService) as NotificationManager)?.Cancel(NotificationId);
+
+    private static bool Notify(Context context, string text)
+    {
+        if (context.GetSystemService(Context.NotificationService) is not NotificationManager manager ||
+            (OperatingSystem.IsAndroidVersionAtLeast(24) && !manager.AreNotificationsEnabled()) ||
+            (OperatingSystem.IsAndroidVersionAtLeast(33) &&
+                context.CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) != global::Android.Content.PM.Permission.Granted))
+            return false;
+
+        Notification.Builder builder;
+        if (OperatingSystem.IsAndroidVersionAtLeast(26))
+        {
+            using var channel = new NotificationChannel(Channel, "Abholerinnerungen", NotificationImportance.Default);
+            manager.CreateNotificationChannel(channel);
+            if (manager.GetNotificationChannel(Channel)?.Importance == NotificationImportance.None)
+                return false;
+            builder = new Notification.Builder(context, Channel);
+        }
+        else
+        {
+            builder = new Notification.Builder(context);
+        }
+
+        using (builder)
+        using (var intent = new Intent(context, typeof(MainActivity)))
+        using (var tap = PendingIntent.GetActivity(context, 0, intent, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent))
+        using (var style = new Notification.BigTextStyle().BigText(text))
+        using (var notification = builder.SetContentTitle("Abholung morgen")
+            .SetContentText(text)
+            .SetStyle(style)
+            .SetSmallIcon(global::Android.Resource.Drawable.IcDialogInfo)
+            .SetContentIntent(tap)
+            .SetAutoCancel(true)
+            .Build())
+        {
+            manager.Notify(NotificationId, notification);
+        }
+        return true;
+    }
+}

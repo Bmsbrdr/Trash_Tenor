@@ -1,0 +1,41 @@
+name: Container prüfen
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'TrashTenor.Api/**'
+      - 'TrashTenor.Shared/**'
+      - 'Directory.Build.props'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - '.github/workflows/container.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image bauen
+        run: docker build -t bmsbrdr/trash-tenor:latest .
+      - name: Containerstart, Web-Oberfläche und Sitzung prüfen
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HOUSEHOLD_KEY="$(openssl rand -hex 32)"
+          echo "::add-mask::$HOUSEHOLD_KEY"
+          docker run -d --name trash-tenor-test -e HOUSEHOLD_KEY -e PORT=8181 -p 127.0.0.1:8181:8181 bmsbrdr/trash-tenor:latest
+          base=http://127.0.0.1:8181
+          curl -fsS --retry 20 --retry-delay 1 --retry-connrefused "$base/health"
+          curl -fsS "$base/" | grep -q 'Abfallkalender'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/dashboard")" = 401
+          curl -fsS -H "Authorization: Bearer $HOUSEHOLD_KEY" "$base/api/dashboard" | jq -e '.days == []'
+          curl -fsS -D session-headers -o /dev/null -H 'Content-Type: application/json' --data "{\"key\":\"$HOUSEHOLD_KEY\"}" "$base/api/session"
+          grep -qi 'set-cookie: trash-tenor.session=' session-headers
+      - name: Containerprotokoll bei Fehler lesen
+        if: failure()
+        run: docker logs trash-tenor-test

@@ -1,0 +1,451 @@
+"use strict";
+
+const byId = id => document.getElementById(id);
+const chat = byId("chat");
+const author = byId("author");
+const dateLabel = new Intl.DateTimeFormat("de-DE", { dateStyle: "full", timeZone: "UTC" });
+const timeLabel = new Intl.DateTimeFormat("de-DE", { dateStyle: "short", timeStyle: "short" });
+const errorMessage = "Die Anfrage ist fehlgeschlagen. Bitte versuche es erneut.";
+const colors = new Map([
+  ["braun", "#865a43"], ["blau", "#4677a4"], ["gelb", "#e7b937"],
+  ["grau", "#71817b"], ["grün", "#558358"], ["orange", "#ca692d"],
+  ["rot", "#b74742"], ["schwarz", "#252a28"], ["weiß", "#fffefa"]
+]);
+let authenticated = false;
+let dashboardRevision = 0;
+let dashboardLoad;
+let dashboardSignature;
+let pendingBinUpdates = 0;
+let chatDate;
+let chatRequest = 0;
+let chatPollInFlight = false;
+let lastMessageList;
+let chatLoadFailed = false;
+
+function node(tag, label, className) {
+  const element = document.createElement(tag);
+  if (label != null) element.textContent = label;
+  if (className) element.className = className;
+  return element;
+}
+
+function notice(message = "", error = false) {
+  const target = byId("notice");
+  target.textContent = message;
+  target.classList.toggle("error", error);
+  target.hidden = !message;
+}
+
+function chatStatus(message = "") {
+  byId("chat-status").textContent = message;
+  byId("chat-status").hidden = !message;
+}
+
+async function api(path, method = "GET", data) {
+  const options = { method, cache: "no-store" };
+  if (data instanceof FormData) {
+    options.body = data;
+  } else if (data !== undefined) {
+    options.headers = { "Content-Type": "application/json" };
+    options.body = JSON.stringify(data);
+  }
+  const response = await fetch("/api" + path, options);
+  const result = await response.json().catch(() => null);
+  if (response.ok) return result;
+  if (response.status === 401 && path !== "/session") showLogin();
+  if (response.status === 429) throw new Error("Zu viele Anmeldeversuche. Bitte warte kurz und versuche es erneut.");
+  const validation = Object.values(result?.errors ?? {}).flat().join(" ");
+  const message = validation || result?.message || result?.error || result?.detail;
+  throw new Error(typeof message === "string" && message ? message :
+    response.status === 401 ? "Bitte prüfe den Zugangsschlüssel." : errorMessage);
+}
+
+async function run(button, work, showError = notice) {
+  if (button.disabled) return;
+  button.disabled = true;
+  showError();
+  try {
+    await work();
+  } catch (error) {
+    showError(error instanceof TypeError ? "Der Server ist gerade nicht erreichbar." : error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function bindForm(id, work, showError) {
+  const form = byId(id);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const data = new FormData(form);
+    void run(event.submitter ?? form.querySelector("button"), () => work(data, form), showError);
+  });
+}
+
+function action(label, className, work) {
+  const button = node("button", label, className);
+  button.type = "button";
+  button.addEventListener("click", () => void run(button, work));
+  return button;
+}
+
+function displayDate(date) {
+  return dateLabel.format(new Date(date + "T00:00:00Z"));
+}
+
+function binLabel(bin) {
+  return bin.type + " (" + (bin.color || "Farbe unbekannt") + ")";
+}
+
+function renderBin(bin) {
+  const row = node("li", null, "bin");
+  const info = node("div", null, "bin-info");
+  const dot = node("span", null, "dot");
+  const color = colors.get(bin.color?.toLowerCase());
+  if (color) dot.style.setProperty("--bin-color", color);
+  dot.setAttribute("aria-hidden", "true");
+  const description = node("div");
+  if (bin.isExample) description.append(node("small", "Beispieltermin"));
+  description.append(node("strong", binLabel(bin)), node("div", bin.done ? "Erledigt" : "Offen", "status"));
+  info.append(dot, description);
+  const toggle = action(bin.done ? "Zurücksetzen" : "Als erledigt markieren", bin.done ? "secondary" : "primary", async () => {
+    ++pendingBinUpdates;
+    ++dashboardRevision;
+    try {
+      await api("/bins/" + bin.id, "PUT", { done: !bin.done });
+    } finally {
+      --pendingBinUpdates;
+      ++dashboardRevision;
+    }
+    if (!pendingBinUpdates) await loadDashboard();
+  });
+  toggle.dataset.dashboardControl = "bin-" + bin.id;
+  toggle.setAttribute("aria-label", binLabel(bin) + (bin.done ? " zurücksetzen" : " als erledigt markieren"));
+  row.append(info, toggle);
+  return row;
+}
+
+function renderDay(day, tomorrow) {
+  const card = node("article", null, "card");
+  card.dataset.date = day.date;
+  const head = node("div", null, "day-head");
+  const title = node("div");
+  if (day.date === tomorrow) title.append(node("p", "Morgen", "eyebrow"));
+  title.append(node("h2", displayDate(day.date)), node("p", day.person ? "Zuständig: " + day.person : "Noch nicht zugeteilt", "assignee"));
+  const open = action("Terminchat", "secondary", () => openChat(day.date));
+  open.dataset.dashboardControl = "chat-" + day.date;
+  open.setAttribute("aria-label", "Terminchat für " + displayDate(day.date));
+  head.append(title, open);
+  const bins = node("ul", null, "bin-list");
+  bins.append(...day.bins.map(renderBin));
+  card.append(head, bins);
+  return card;
+}
+
+function renderDashboard(dashboard) {
+  const signature = JSON.stringify(dashboard);
+  if (signature === dashboardSignature) return;
+  const container = byId("days");
+  const focused = document.activeElement;
+  const focusedControl = container.contains(focused) ? focused.dataset.dashboardControl : null;
+  const anchor = Array.from(container.children).find(card => {
+    if (!card.dataset.date) return false;
+    const rect = card.getBoundingClientRect();
+    return rect.bottom > 0 && rect.top < window.innerHeight;
+  });
+  const anchorTop = anchor?.getBoundingClientRect().top;
+  const tomorrow = dashboard.days.find(day => day.date === dashboard.tomorrow);
+  const pending = tomorrow?.bins.filter(bin => !bin.done) ?? [];
+  byId("tomorrow").hidden = pending.length === 0;
+  byId("reminders").replaceChildren(...pending.map(bin => {
+    const label = binLabel(bin) + (bin.isExample ? " [Beispiel]" : "");
+    return node("li", tomorrow.person ? tomorrow.person + " muss heute diese Tonne herausstellen: " + label + "." :
+      "Heute herausstellen: " + label + ". Es ist noch kein Kürzel zugeteilt.");
+  }));
+  const children = dashboard.days.map(day => renderDay(day, dashboard.tomorrow));
+  if (!children.length) children.push(node("p", "Keine anstehenden Leerungstermine. In der Verwaltung kannst du einen Kalender importieren.", "card empty"));
+  container.replaceChildren(...children);
+  dashboardSignature = signature;
+  if (focusedControl) {
+    Array.from(container.querySelectorAll("[data-dashboard-control]"))
+      .find(button => button.dataset.dashboardControl === focusedControl)?.focus({ preventScroll: true });
+  }
+  if (anchor) {
+    const replacement = children.find(card => card.dataset.date === anchor.dataset.date);
+    if (replacement) window.scrollBy(0, replacement.getBoundingClientRect().top - anchorTop);
+  }
+}
+
+async function loadDashboard({ quiet = false } = {}) {
+  if (pendingBinUpdates) return;
+  if (dashboardLoad) {
+    if (dashboardLoad.revision === dashboardRevision) return dashboardLoad.result;
+    await dashboardLoad.result.catch(() => {});
+    return loadDashboard({ quiet });
+  }
+  const revision = dashboardRevision;
+  const container = byId("days");
+  if (!quiet) container.setAttribute("aria-busy", "true");
+  const result = api("/dashboard").then(dashboard => {
+    if (revision === dashboardRevision && (!quiet || dashboardVisible())) renderDashboard(dashboard);
+  }).finally(() => {
+    dashboardLoad = undefined;
+    if (!quiet) container.setAttribute("aria-busy", "false");
+  });
+  dashboardLoad = { revision, result };
+  return result;
+}
+
+function dashboardVisible() {
+  return authenticated && !document.hidden && selectedView() === "termine" && !chat.open;
+}
+
+function pollDashboard() {
+  if (dashboardVisible() && !dashboardLoad && !pendingBinUpdates) {
+    void loadDashboard({ quiet: true }).catch(() => {});
+  }
+}
+
+function renderPeople(people) {
+  const rows = people.map(person => {
+    const line = node("li", null, "person");
+    const remove = action("Entfernen", "secondary", async () => {
+      await api("/people/" + person.id, "DELETE");
+      await loadPeople();
+      notice("Kürzel entfernt.");
+    });
+    remove.setAttribute("aria-label", "Kürzel " + person.name + " entfernen");
+    line.append(node("strong", person.name), remove);
+    return line;
+  });
+  if (!rows.length) rows.push(node("li", "Noch keine Kürzel angelegt.", "empty"));
+  byId("people-list").replaceChildren(...rows);
+}
+
+async function loadPeople() {
+  renderPeople(await api("/people"));
+}
+
+async function loadSettings() {
+  const settings = await api("/settings");
+  byId("address").value = settings.address ?? "";
+  byId("postal").value = settings.postalCode ?? "";
+}
+
+function selectedView() {
+  return window.location.hash === "#verwaltung" ? "verwaltung" : "termine";
+}
+
+function showLogin() {
+  authenticated = false;
+  if (chat.open) chat.close();
+  for (const id of ["navigation", "termine", "verwaltung"]) byId(id).hidden = true;
+  byId("login").hidden = false;
+  byId("key").focus();
+}
+
+function showView() {
+  const view = selectedView();
+  byId("navigation").hidden = false;
+  byId("login").hidden = true;
+  for (const id of ["termine", "verwaltung"]) byId(id).hidden = id !== view;
+  for (const link of byId("navigation").querySelectorAll("a")) {
+    if (link.dataset.view === view) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  return view;
+}
+
+async function navigate(dashboardAlreadyLoaded = false) {
+  if (showView() === "verwaltung") await Promise.all([loadPeople(), loadSettings()]);
+  else if (!dashboardAlreadyLoaded) await loadDashboard();
+}
+
+function storedAuthor() {
+  try {
+    return localStorage.getItem("trash-tenor-author") ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function saveAuthor() {
+  try {
+    localStorage.setItem("trash-tenor-author", author.value);
+  } catch {
+    // The form still works when storage is disabled.
+  }
+}
+
+function chatPath(date) {
+  return "/days/" + encodeURIComponent(date) + "/messages";
+}
+
+function renderMessages(messages) {
+  const signature = JSON.stringify(messages);
+  if (signature === lastMessageList) return;
+  lastMessageList = signature;
+  const list = byId("messages");
+  const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 32;
+  const items = messages.map(message => {
+    const line = node("li", null, "message-item");
+    const created = new Date(message.createdAt);
+    const time = node("time", timeLabel.format(created));
+    time.dateTime = created.toISOString();
+    line.append(node("strong", message.author), time, node("p", message.text));
+    return line;
+  });
+  if (!items.length) items.push(node("li", "Noch keine Nachrichten.", "empty"));
+  list.replaceChildren(...items);
+  if (nearBottom) list.scrollTop = list.scrollHeight;
+}
+
+async function updateChat(date) {
+  const request = ++chatRequest;
+  try {
+    const messages = await api(chatPath(date));
+    if (chatDate === date && request === chatRequest && chat.open) {
+      renderMessages(messages);
+      if (chatLoadFailed) {
+        chatLoadFailed = false;
+        if (byId("chat-status").textContent === "Nachrichten konnten nicht geladen werden.") chatStatus();
+      }
+    }
+  } catch (error) {
+    if (chatDate === date && request === chatRequest && chat.open) {
+      chatLoadFailed = true;
+      chatStatus("Nachrichten konnten nicht geladen werden.");
+    }
+  }
+}
+
+async function openChat(date) {
+  const people = await api("/people");
+  if (!authenticated || selectedView() !== "termine" || chat.open) return;
+  chatDate = date;
+  chatLoadFailed = false;
+  lastMessageList = undefined;
+  byId("chat-date").textContent = displayDate(date);
+  byId("message").value = "";
+  byId("messages").replaceChildren(node("li", "Nachrichten werden geladen …", "empty"));
+  author.replaceChildren(...people.map(person => new Option(person.name, person.id)));
+  const saved = storedAuthor();
+  if (Array.from(author.options).some(option => option.value === saved)) author.value = saved;
+  byId("chat-form").hidden = !people.length;
+  chatStatus(people.length ? "" : "Lege in der Verwaltung ein Kürzel an, um Nachrichten zu schreiben.");
+  chat.showModal();
+  await pollChat();
+}
+
+async function pollChat() {
+  if (document.hidden || !chat.open || !chatDate || chatPollInFlight) return;
+  chatPollInFlight = true;
+  try {
+    await updateChat(chatDate);
+  } finally {
+    chatPollInFlight = false;
+  }
+}
+
+chat.addEventListener("close", () => {
+  chatDate = undefined;
+  ++chatRequest;
+  pollDashboard();
+});
+author.addEventListener("change", saveAuthor);
+
+bindForm("chat-form", async () => {
+  const date = chatDate;
+  const input = byId("message");
+  const submitted = input.value;
+  const text = submitted.trim();
+  if (!text) {
+    chatStatus("Gib eine Nachricht ein.");
+    return;
+  }
+  await api(chatPath(date), "POST", { personId: Number(author.value), text });
+  if (!chat.open || chatDate !== date) return;
+  saveAuthor();
+  if (input.value === submitted) input.value = "";
+  await updateChat(date);
+}, chatStatus);
+
+bindForm("people-form", async (data, form) => {
+  const name = data.get("name").trim();
+  if (!name) throw new Error("Gib ein Kürzel ein.");
+  await api("/people", "POST", { name });
+  form.reset();
+  await loadPeople();
+  notice("Kürzel hinzugefügt.");
+});
+
+bindForm("settings-form", async data => {
+  const address = data.get("address").trim();
+  const postalCode = data.get("postalCode").trim();
+  if (!address || !postalCode) throw new Error("Gib eine Adresse und Postleitzahl ein.");
+  await api("/settings", "PUT", { address, postalCode });
+  notice("Adresse gespeichert.");
+});
+
+bindForm("import-form", async (data, form) => {
+  const result = await api("/import", "POST", data);
+  form.reset();
+  notice(result.added === 1 ? "Ein neuer Termin importiert." : result.added + " neue Termine importiert.");
+});
+
+byId("provider-refresh").addEventListener("click", event => void run(event.currentTarget, async () => {
+  const result = await api("/provider/refresh", "POST");
+  notice(typeof result?.added === "number" ?
+    (result.added === 1 ? "Ein neuer Beispieltermin übernommen." : result.added + " neue Beispieltermine übernommen.") :
+    "Beispieltermine abgerufen.");
+}));
+byId("refresh").addEventListener("click", event => void run(event.currentTarget, () => loadDashboard()));
+
+const loginForm = byId("login").querySelector("form");
+loginForm.addEventListener("submit", event => {
+  event.preventDefault();
+  void run(loginForm.querySelector("button"), async () => {
+    await api("/session", "POST", { key: byId("key").value });
+    loginForm.reset();
+    authenticated = true;
+    await navigate();
+  });
+});
+
+window.addEventListener("hashchange", () => {
+  if (!authenticated) return;
+  if (chat.open) chat.close();
+  notice();
+  void navigate().catch(error => notice(error.message, true));
+});
+
+function refreshVisibleView() {
+  pollDashboard();
+  void pollChat();
+}
+
+document.addEventListener("visibilitychange", refreshVisibleView);
+window.addEventListener("focus", refreshVisibleView);
+window.setInterval(pollDashboard, 15000);
+window.setInterval(() => void pollChat(), 5000);
+
+async function initialize() {
+  byId("retry").hidden = true;
+  notice("Kalender wird geladen …");
+  try {
+    await loadDashboard();
+    authenticated = true;
+    notice();
+    await navigate(true);
+  } catch (error) {
+    if (byId("login").hidden) {
+      notice("Der Kalender konnte nicht geladen werden.", true);
+      byId("retry").hidden = false;
+    } else {
+      notice();
+    }
+  }
+}
+
+byId("retry").addEventListener("click", () => void initialize());
+void initialize();

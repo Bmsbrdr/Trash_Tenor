@@ -1,0 +1,75 @@
+# Trash Tenor
+
+Ein gemeinsamer Abfallkalender für einen Haushalt. Ein Kürzel übernimmt den ganzen Abholtag, auch wenn mehrere Tonnen anstehen. Jede Tonne lässt sich einzeln als herausgestellt markieren und wieder öffnen. Im Terminchat können Bewohner den Dienst untereinander besprechen.
+
+## Lokal starten
+
+Backend, Web-Oberfläche, Android-App und Tests verwenden .NET 10 LTS. Für Android wird zusätzlich der MAUI-Android-Workload benötigt. Die folgenden Befehle laufen in PowerShell im Projektordner.
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+$env:PORT = '8080'
+$env:HOUSEHOLD_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'Gemeinsamen Haushaltsschlüssel eingeben' -AsSecureString)).Password
+dotnet run --project TrashTenor.Api
+```
+
+[Lokale Web-Oberfläche öffnen](http://localhost:8080). Den gewählten Schlüssel eingeben, unter **Verwaltung** die Kürzel anlegen und eine Kalenderdatei importieren. Für den Testanbieter zuerst Straße, Hausnummer und PLZ speichern und **Beispieltermine abrufen** wählen. Er liefert zwölf wöchentliche Beispieltermine. Für den späteren kommunalen Anbieter ist `IWasteCalendarProvider` der Austauschpunkt.
+
+SQLite legt beim ersten Start im Arbeitsverzeichnis des Dienstes die Datei `trash-tenor.db` an. Beide Datenbankanbieter führen ihre eigenen EF-Core-Migrationen beim Start aus. Der Haushaltsschlüssel gehört ausschließlich in die Laufzeitkonfiguration. Ein Schlüsselwechsel erfordert eine neue Anmeldung. Die Browser-Sitzungen verwenden HttpOnly-Cookies und in der Haushaltsdatenbank gespeicherte ASP.NET-Schlüssel.
+
+## Kalender und Rotation
+
+- Der Import akzeptiert `.ics` und `.ical` bis 4 MB, einschließlich Ganztagsterminen, Zeitzonen und Serien mit Ausnahmen. Serien werden vom aktuellen Berliner Kalendertag bis zwei Jahre im Voraus eingelesen. Ein späterer Import verlängert diesen Zeitraum.
+- Ein Import ergänzt Termine. Ein bereits bekannter Eintrag mit gleichem Abholtag und gleicher Tonnenart behält seine Quittierung und den Tageschat. Eine aus einer späteren Datei entfernte Leerung bleibt im Haushalt gespeichert.
+- Bei neuen Abholtagen oder Änderungen an der Kürzelliste verteilt das Backend vollständig offene künftige Tage chronologisch in der Anlegereihenfolge der aktiven Kürzel. Bereits begonnene und heutige Dienste behalten ihre Zuordnung. Ohne aktives Kürzel erscheint „Noch nicht zugeteilt“.
+- Die Schreibidentität wird auf jedem Gerät gewählt. Jeder mit dem Haushaltsschlüssel kann den Kalender verwalten und im Namen eines aktiven Kürzels schreiben. Ein geöffneter Tageschat lädt neue Nachrichten automatisch nach.
+
+## Docker und Render
+
+```powershell
+docker build -t bmsbrdr/trash-tenor:latest .
+docker run --rm -p 8080:8080 -e HOUSEHOLD_KEY -e ASPNETCORE_ENVIRONMENT=Development -v trash-tenor-data:/data bmsbrdr/trash-tenor:latest
+```
+
+Das lokale Beispiel verwendet den bereits gesetzten Haushaltsschlüssel und ein benanntes SQLite-Volume. Zum Veröffentlichen auf Docker Hub nach erfolgreichem Login:
+
+```powershell
+docker push bmsbrdr/trash-tenor:latest
+```
+
+Ohne lokales Docker prüft GitHub Actions beim ersten Push auf `main` und bei späteren Änderungen am Container automatisch den Image-Build und den Containerstart. Unter **Actions → Container prüfen → Run workflow** lässt sich derselbe Test manuell starten. Der Linux-Runner prüft den abweichenden Port 8181, die Web-Oberfläche, den Zugriffsschutz und die Erstellung einer Sitzung.
+
+Auf Render einen Web Service aus dem Image `bmsbrdr/trash-tenor:latest` oder aus dem GitHub-Repository mit dem Dockerfile im Root erstellen. Den Health-Check auf `/health` setzen. Beim Image-Deployment nach einem neuen Push ein Deployment auslösen. [Render-Dokumentation für Docker-Images](https://render.com/docs/deploying-an-image)
+
+| Umgebungsvariable | Wert |
+| --- | --- |
+| `HOUSEHOLD_KEY` | Langer, zufälliger gemeinsamer Zugangsschlüssel. Erforderlich. |
+| `DATABASE_URL` | Interne PostgreSQL-URL der Render-Datenbank in derselben Region. Unterstützt werden `postgres://`, `postgresql://` und Npgsql-Verbindungszeichenfolgen. |
+| `PORT` | Von Render vorgegeben. Im Docker-Image gilt standardmäßig 8080. |
+| `ASPNETCORE_ENVIRONMENT` | Auf Render `Production`. Browserzugriff über die HTTPS-Adresse des Dienstes. |
+| `ConnectionStrings__Sqlite` | Optionaler alternativer SQLite-Pfad bei lokalem Betrieb ohne `DATABASE_URL`. |
+
+[Render-Webdienste](https://render.com/docs/web-services) · [Render-PostgreSQL](https://render.com/docs/postgresql-creating-connecting)
+
+## Android
+
+Android SDK und JDK über Visual Studio mit der Komponente „.NET Multi-platform App UI development“ oder den .NET-Android-Werkzeugen einrichten. Aus dem Projektordner bauen und auf einem angeschlossenen Gerät oder Emulator starten:
+
+```powershell
+dotnet workload restore TrashTenor.App/TrashTenor.App.csproj
+dotnet build TrashTenor.App/TrashTenor.App.csproj -c Debug -f net10.0-android
+dotnet build TrashTenor.App/TrashTenor.App.csproj -t:Run -c Debug -f net10.0-android
+```
+
+Beim ersten Start die HTTPS-Adresse des Dienstes und den Haushaltsschlüssel eingeben und Android-Benachrichtigungen erlauben. Für den lokalen Emulator ist im Debug-Build `http://10.0.2.2:8080` die Adresse des Entwicklungsrechners.
+
+Alle eingerichteten Geräte prüfen im Hintergrund den Serverstatus. In der Zeitzone Europe/Berlin gibt es am Vorabend je ein Erinnerungsfenster ab 18, 19, 20 und 21 Uhr. Pro Gerät und Fenster erscheint höchstens ein Hinweis für die noch offenen Tonnen. Android bestimmt die tatsächliche Ausführungszeit. Nach einem verspäteten Abruf zählt nur das aktuelle Fenster, ab 22 Uhr endet die Erinnerung. Chatnachrichten erscheinen im geöffneten Gespräch.
+
+## Prüfen
+
+```powershell
+dotnet test TrashTenor.Tests/TrashTenor.Tests.csproj -c Release
+dotnet publish TrashTenor.Api/TrashTenor.Api.csproj -c Release
+```
+
+Die Tests prüfen den Import, Mehrfachleerungen, Änderungen der Rotation, die gemeinsamen Web-/Android-API-Abläufe, Kalenderzeitzone und Erinnerungsfenster. Für einen Gerätetest zwei Kürzel und eine Leerung für morgen anlegen, im Browser quittieren und in der App aktualisieren. Anschließend die Quittierung zurücksetzen und denselben Tageschat auf beiden Geräten öffnen.
