@@ -30,7 +30,7 @@ jobs:
           echo "::add-mask::$HOUSEHOLD_KEY"
           docker run -d --name trash-tenor-test -e HOUSEHOLD_KEY -e PORT=8181 -p 127.0.0.1:8181:8181 bmsbrdr/trash-tenor:latest
           base=http://127.0.0.1:8181
-          curl -fsS --retry 20 --retry-delay 1 --retry-connrefused "$base/health"
+          curl -fsS --max-time 3 --retry 30 --retry-delay 1 --retry-all-errors "$base/health"
           curl -fsS "$base/" | grep -q 'Abfallkalender'
           test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/dashboard")" = 401
           curl -fsS -H "Authorization: Bearer $HOUSEHOLD_KEY" "$base/api/dashboard" | jq -e '.days == []'
