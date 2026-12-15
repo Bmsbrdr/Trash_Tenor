@@ -1,0 +1,132 @@
+name: Trash Tenor CI/CD
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - 'TrashTenor.Tests/**'
+      - 'TrashTenor.sln'
+      - 'TrashTenor.Api/**'
+      - 'TrashTenor.Shared/**'
+      - 'Directory.Build.props'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - '.github/workflows/cicd.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests im SDK-Container
+        run: docker build --target tests .
+      - name: Image bauen
+        run: |
+          echo "$GITHUB_SHA" > TrashTenor.Api/wwwroot/version.txt
+          docker build -t bmsbrdr/trash-tenor:latest .
+      - name: Containerstart, Web-Oberfläche und Sitzung prüfen
+        id: smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HOUSEHOLD_KEY="$(openssl rand -hex 32)"
+          echo "::add-mask::$HOUSEHOLD_KEY"
+          docker run -d --name trash-tenor-test -e HOUSEHOLD_KEY -e PORT=8181 -p 127.0.0.1:8181:8181 bmsbrdr/trash-tenor:latest
+          base=http://127.0.0.1:8181
+          curl -fsS --max-time 3 --retry 30 --retry-delay 1 --retry-all-errors "$base/health"
+          test "$(curl -fsS "$base/version.txt")" = "$GITHUB_SHA"
+          curl -fsS "$base/" | grep -q 'Abfallkalender'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/api/dashboard")" = 401
+          curl -fsS -H "Authorization: Bearer $HOUSEHOLD_KEY" "$base/api/dashboard" | jq -e '.days == []'
+          curl -fsS -D session-headers -o /dev/null -H 'Content-Type: application/json' --data "{\"key\":\"$HOUSEHOLD_KEY\"}" "$base/api/session"
+          grep -qi 'set-cookie: trash-tenor.session=' session-headers
+      - name: Containerprotokoll bei Fehler lesen
+        if: failure() && steps.smoke.outcome == 'failure'
+        run: docker logs trash-tenor-test
+      - name: Testcontainer entfernen
+        if: always()
+        run: |
+          if docker container inspect trash-tenor-test >/dev/null 2>&1; then
+            docker rm -f trash-tenor-test
+          fi
+      - name: Geprüftes Image exportieren
+        if: github.event_name != 'pull_request'
+        run: |
+          docker save bmsbrdr/trash-tenor:latest | gzip > trash-tenor.tar.gz
+          sha256sum trash-tenor.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: trash-tenor-linux-amd64-${{ github.sha }}
+          path: |
+            trash-tenor.tar.gz
+            SHA256SUMS
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: trash-tenor-production
+      cancel-in-progress: false
+    env:
+      IMAGE: bmsbrdr/trash-tenor
+      SITE: https://trash-tenor.onrender.com
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: trash-tenor-linux-amd64-${{ github.sha }}
+      - name: Prüfsumme kontrollieren und Testimage laden
+        run: |
+          sha256sum --check SHA256SUMS
+          docker load -i trash-tenor.tar.gz
+      - name: Konfiguration prüfen
+        env:
+          LOGIN: ${{ secrets.DOCKER_LOGIN }}
+          TOKEN: ${{ secrets.DOCKER_LOGIN_PASSWORD }}
+          HOOK: ${{ secrets.RENDER_HOOK_1126 }}
+        run: |
+          [[ "$LOGIN" == bmsbrdr ]] || { echo "::error::DOCKER_LOGIN muss nur den Benutzernamen enthalten"; exit 1; }
+          [[ -n "$TOKEN" ]] || { echo "::error::DOCKER_LOGIN_PASSWORD fehlt"; exit 1; }
+          [[ "$HOOK" == https://api.render.com/deploy/srv-* ]] || { echo "::error::RENDER_HOOK_1126 prüfen"; exit 1; }
+      - uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_LOGIN }}
+          password: ${{ secrets.DOCKER_LOGIN_PASSWORD }}
+      - name: Commit und latest auf Docker Hub veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA" || {
+            echo "::error::main ist inzwischen weiter. Veraltetes Deployment gestoppt."
+            exit 1
+          }
+          docker tag "$IMAGE:latest" "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:latest"
+      - name: Render-Deployment starten
+        env:
+          HOOK: ${{ secrets.RENDER_HOOK_1126 }}
+        run: curl -fsS --max-time 30 --output /dev/null --request POST "$HOOK"
+      - name: Neue Version auf Render prüfen
+        run: |
+          for i in {1..50}; do
+            if [[ "$(curl -fsS --max-time 6 "$SITE/version.txt?check=$GITHUB_RUN_ID-$i")" == "$GITHUB_SHA" ]] &&
+               curl -fsS --max-time 6 "$SITE/health" | jq -e '.status == "ok"'; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Neue Version auf Render nicht bestätigt"
+          exit 1

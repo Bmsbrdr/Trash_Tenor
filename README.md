@@ -49,14 +49,16 @@ Das lokale Beispiel verwendet den bereits gesetzten Haushaltsschlüssel und ein 
 docker push bmsbrdr/trash-tenor:latest
 ```
 
-**GitHub Actions → Trash Tenor CI** startet bei relevanten Änderungen auf main, bei Pull Requests und über **Run workflow**. Der Build führt die .NET-Tests im Docker-Target `tests` aus. Bei erfolgreichen Push- und manuellen Builds steht das Linux-amd64-Image 14 Tage als Artefakt bereit. ZIP entpacken und im entpackten Ordner ausführen:
+**GitHub Actions → Trash Tenor CI/CD** startet bei relevanten Änderungen auf main, bei Pull Requests und über **Run workflow**. Der Build führt die .NET-Tests im Docker-Target `tests` aus. Bei erfolgreichen Push- und manuellen Builds steht das Linux-amd64-Image 14 Tage als Artefakt bereit. ZIP entpacken und im entpackten Ordner ausführen:
 
 ```powershell
 if ((Get-FileHash .\trash-tenor.tar.gz).Hash -ne ((Get-Content .\SHA256SUMS) -split ' ')[0]) { throw 'Prüfsumme falsch' }
 docker load -i .\trash-tenor.tar.gz
 ```
 
-Danach kann das Image wie oben beschrieben manuell hochgeladen werden. Die Pipeline veröffentlicht weder auf Docker Hub noch auf Render. Der separate Workflow **Android prüfen** kompiliert die App im Debug-Modus.
+Bei einem Push auf main lädt der Deployment-Job das geprüfte Artefakt, verifiziert die Prüfsumme und veröffentlicht es auf Docker Hub mit Commit-SHA und `latest`. Danach löst er den Render-Hook aus und prüft die ausgelieferte Commit-ID unter `/version.txt` sowie `/health`. Pull Requests und manuelle Läufe lösen kein Deployment aus. Das GitHub-Environment `production` benötigt die Secrets `DOCKER_LOGIN` (nur bmsbrdr), `DOCKER_LOGIN_PASSWORD` (Docker-Token mit Schreibrecht) und `RENDER_HOOK_1126` (Deploy-Hook von Trash Tenor).
+
+Der separate Workflow **Android prüfen** stellt bei Push und manuellen Läufen eine Debug-APK für 14 Tage bereit. Die Debug-Signatur kann zwischen Builds wechseln, sodass für ein Update eine Neuinstallation nötig sein kann.
 
  Der Linux-Runner prüft den abweichenden Port 8181, die Web-Oberfläche, den Zugriffsschutz und die Erstellung einer Sitzung.
 
