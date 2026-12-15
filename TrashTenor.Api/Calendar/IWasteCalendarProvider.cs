@@ -1,6 +1,9 @@
 namespace TrashTenor.Api.Calendar;
 
-public sealed record CalendarItem(DateOnly Date, string Type, string? Color);
+public sealed record CalendarItem(DateOnly Date, string Type, string? Color)
+{
+    public string? Color { get; init; } = CalendarImport.BinColor(Type, Color);
+}
 
 public interface IWasteCalendarProvider
 {

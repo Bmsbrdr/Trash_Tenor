@@ -7,9 +7,9 @@ const dateLabel = new Intl.DateTimeFormat("de-DE", { dateStyle: "full", timeZone
 const timeLabel = new Intl.DateTimeFormat("de-DE", { dateStyle: "short", timeStyle: "short" });
 const errorMessage = "Die Anfrage ist fehlgeschlagen. Bitte versuche es erneut.";
 const colors = new Map([
-  ["braun", "#865a43"], ["blau", "#4677a4"], ["gelb", "#e7b937"],
+  ["braun", "#865a43"], ["blau", "#2165d6"], ["gelb", "#ffcc00"],
   ["grau", "#71817b"], ["grün", "#558358"], ["orange", "#ca692d"],
-  ["rot", "#b74742"], ["schwarz", "#252a28"], ["weiß", "#fffefa"]
+  ["rot", "#e02834"], ["schwarz", "#252a28"], ["weiß", "#fffefa"]
 ]);
 let currentDays = [], lastChat;
 const identity = byId("identity");
@@ -525,6 +525,7 @@ function editEntry(bin) {
   type.value = bin?.type ?? "";
   color.value = bin?.color ?? "";
   body.append(control("Abholtag",date),control("Tonnenart",type),control("Farbe (optional)",color),
+    node("small","Restmüll ist immer rot, Wertstoff gelb und Papier blau. Die Farbeingabe gilt für andere Tonnen."),
     submitPlan("Speichern", () => api(bin ? "/entries/"+bin.id : "/entries",bin ? "PUT" : "POST",
       {date:date.value,type:type.value,color:color.value || null})));
   if (bin) body.append(submitPlan("Leerung löschen", async () => {

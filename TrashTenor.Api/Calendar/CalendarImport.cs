@@ -115,16 +115,24 @@ public static class CalendarImport
             throw new FormatException("Die Kalender-Wiederholung kann zu viele Einzeltermine erzeugen.");
     }
 
+    public static string? BinColor(string type, string? fallback) => Classify(type) switch
+    {
+        "Restmülltonne" => "Rot",
+        "Wertstofftonne" => "Gelb",
+        "Papiertonne" => "Blau",
+        _ => fallback
+    };
+
     private static string Classify(string title) => title.ToLowerInvariant() switch
         {
             var text when text.Contains("restmüll") || text.Contains("restabfall") ||
-                text.Contains("restmuell") => "Restmülltonne",
+                text.Contains("restmuell") || text.Trim() is "rest" or "resttonne" => "Restmülltonne",
             var text when text.Contains("bioabfall") || text.Contains("biomüll") ||
                 text.Contains("biotonne") || text.Contains("biomuell") => "Biotonne",
             var text when text.Contains("wertstoff") || text.Contains("gelbe") ||
                 text.Contains("leichtverpackung") => "Wertstofftonne",
             var text when text.Contains("papier") || text.Contains("blaue tonne") ||
-                text.Contains("pappe") => "Papiertonne",
+                text.Contains("pappe") || text.Trim() == "ppk" => "Papiertonne",
             _ => title
         };
 

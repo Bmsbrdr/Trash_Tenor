@@ -93,7 +93,7 @@ public static class Planning
             if (input?.Date == bin.Date)
             {
                 bin.Type = type!;
-                bin.Color = input.Color;
+                bin.Color = CalendarImport.BinColor(type!, input.Color);
                 bin.IsExample = false;
                 await db.SaveChangesAsync();
                 return Results.NoContent();

@@ -62,8 +62,9 @@ public class HouseholdApiTests
             Assert.Equal(author.Name,message.Author);
             Assert.Equal(DateTimeKind.Utc,message.CreatedAt.Kind);
             Assert.Equal(HttpStatusCode.BadRequest,(await browser.DeleteAsync($"/api/entries/{bin.Id}")).StatusCode);
-            (await browser.PostAsJsonAsync("/api/navi/import",new[]{new {date="2026-12-10",type="Papier"}})).EnsureSuccessStatusCode();
+            (await browser.PostAsJsonAsync("/api/navi/import",new[]{new {date="2026-12-10",type="Papier", color="Grau"}})).EnsureSuccessStatusCode();
             var added = (await browser.GetFromJsonAsync<DashboardDto>("/api/dashboard"))!.Days.Last().Bins.Single();
+            Assert.Equal("Blau",added.Color);
             (await browser.PutAsJsonAsync($"/api/entries/{added.Id}",new {date="2026-12-11",type="Glas"})).EnsureSuccessStatusCode();
             var moved = (await browser.GetFromJsonAsync<DashboardDto>("/api/dashboard"))!.Days.Last().Bins.Single();
             Assert.Equal("Glas",moved.Type);

@@ -121,7 +121,7 @@ api.MapGet("/dashboard", async (HouseholdDb db, TimeProvider clock) =>
     var today = HouseholdClock.Today(clock.GetUtcNow());
     var days = await db.Days.AsNoTracking().Where(d => d.Date >= today).OrderBy(d => d.Date)
         .Select(d => new DayDto(d.Date, d.Person == null ? null : d.Person.Name,
-            d.Bins.OrderBy(b => b.Id).Select(b => new BinDto(b.Id,b.Type,b.Color,b.Done,b.IsExample)).ToList())).ToListAsync();
+            d.Bins.OrderBy(b => b.Id).Select(b => new BinDto(b.Id,b.Type,CalendarImport.BinColor(b.Type,b.Color),b.Done,b.IsExample)).ToList())).ToListAsync();
     return new DashboardDto(today, today.AddDays(1), days, await db.Messages.MaxAsync(m => (int?)m.Id) ?? 0);
 });
 api.MapPlanning();

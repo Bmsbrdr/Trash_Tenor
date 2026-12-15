@@ -7,6 +7,19 @@ public sealed class CalendarTests
 {
     private static readonly DateOnly Today = new(2026, 12, 7);
 
+    [Theory]
+    [InlineData("Restmüll", "Rot")]
+    [InlineData("Restabfall", "Rot")]
+    [InlineData("Wertstofftonne", "Gelb")]
+    [InlineData("Gelber Sack", "Gelb")]
+    [InlineData("Altpapier", "Blau")]
+    [InlineData("Papier", "Blau")]
+    [InlineData("Glas", "Grün")]
+    public void HouseholdColorsOverrideProviderColors(string type, string expected)
+    {
+        Assert.Equal(expected, new CalendarItem(Today,type,"Grün").Color);
+    }
+
     [Fact]
     public void ParseMergesEquivalentEntriesAndKeepsDifferentBinsOnTheSameDay()
     {
@@ -41,7 +54,7 @@ public sealed class CalendarTests
 
         var date = Today.AddDays(1);
         Assert.Equal(
-            [new(date, "Biotonne", "Braun"), new(date, "Papiertonne", null),
+            [new(date, "Biotonne", "Braun"), new(date, "Papiertonne", "Blau"),
                 new(date, "Restmülltonne", "Rot"), new(date, "Schadstoffmobil", null)],
             result);
     }
