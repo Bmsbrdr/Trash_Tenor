@@ -60,14 +60,20 @@ public static class Planning
             await db.SaveChangesAsync();
             return Results.NoContent();
         });
-        api.MapPut("/bins/{id:int}", async (int id, DoneRequest input, HouseholdDb db, TimeProvider clock) =>
+        api.MapPut("/bins/{id:int}", async (int id, DoneRequest input, HouseholdDb db, TimeProvider clock, Profile profile, Notifications push) =>
         {
             var bin = await db.Bins.FindAsync(id);
             if (bin == null || bin.Date < Today(clock)) return Results.NotFound();
             if (bin.Done == input.Done) return Results.NoContent();
+            var me = await profile.Me();
+            if (me != null && input.PersonId != me.Id) return Results.Conflict(new {error="Kürzel geändert. Bitte neu laden."});
             var name = await db.People.Where(p => p.Active && p.Id == input.PersonId).Select(p => p.Name).SingleOrDefaultAsync();
             if (input.Done && input.PersonId != null && name == null) return Error("Kürzel nicht mehr aktiv.");
             bin.Done = input.Done;
+            if (input.Done)
+                await push.NotifyOthers(bin.Date,input.PersonId,$"done-{id}-{Guid.NewGuid():N}",
+                    $"{name ?? "Jemand"} hat die Tonne für {bin.Type} am {bin.Date:dd.MM.} als herausgestellt bestätigt.",false);
+            else await db.Deliveries.Where(d => d.Event.StartsWith($"done-{id}-")).ExecuteDeleteAsync();
             await db.SaveChangesAsync();
             return Results.NoContent();
         });

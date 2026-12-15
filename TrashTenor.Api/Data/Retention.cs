@@ -41,6 +41,9 @@ public sealed class Retention(IServiceScopeFactory scopes, TimeProvider clock, I
 
         // Both database schemas cascade day deletion to bins and messages.
         await db.Days.Where(d => d.Date < today).ExecuteDeleteAsync(token);
+        var cutoff = DateTime.SpecifyKind(today.ToDateTime(TimeOnly.MinValue),DateTimeKind.Utc).AddDays(-1);
+        await db.Devices.Where(d => d.Expires < cutoff).ExecuteDeleteAsync(token);
+        await db.Deliveries.Where(d => d.Until < cutoff).ExecuteDeleteAsync(token);
         await db.Absences.Where(a => a.End < today).ExecuteDeleteAsync(token);
         await tx.CommitAsync(token);
     }

@@ -95,6 +95,24 @@ namespace TrashTenor.Api.Data.Migrations.Postgres
                     b.ToTable("Bins");
                 });
 
+            modelBuilder.Entity("TrashTenor.Api.Data.ChatRead", b =>
+                {
+                    b.Property<int>("PersonId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Through")
+                        .HasColumnType("integer");
+
+                    b.HasKey("PersonId", "Date");
+
+                    b.HasIndex("Date");
+
+                    b.ToTable("Reads");
+                });
+
             modelBuilder.Entity("TrashTenor.Api.Data.DayMessage", b =>
                 {
                     b.Property<int>("Id")
@@ -122,6 +140,83 @@ namespace TrashTenor.Api.Data.Migrations.Postgres
                     b.HasIndex("Date", "Id");
 
                     b.ToTable("Messages");
+                });
+
+            modelBuilder.Entity("TrashTenor.Api.Data.Delivery", b =>
+                {
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Event")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Body")
+                        .HasColumnType("text");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("Next")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("Until")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("DeviceId", "Event");
+
+                    b.HasIndex("Date");
+
+                    b.ToTable("Deliveries");
+                });
+
+            modelBuilder.Entity("TrashTenor.Api.Data.DeviceProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Auth")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Chats")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Confirmations")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("Early")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Endpoint")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("Expires")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Late")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("P256dh")
+                        .HasColumnType("text");
+
+                    b.Property<int>("PersonId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Endpoint")
+                        .IsUnique();
+
+                    b.HasIndex("PersonId");
+
+                    b.ToTable("Devices");
                 });
 
             modelBuilder.Entity("TrashTenor.Api.Data.HouseholdSettings", b =>
@@ -198,11 +293,44 @@ namespace TrashTenor.Api.Data.Migrations.Postgres
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TrashTenor.Api.Data.ChatRead", b =>
+                {
+                    b.HasOne("TrashTenor.Api.Data.PickupDay", null)
+                        .WithMany()
+                        .HasForeignKey("Date")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TrashTenor.Api.Data.DayMessage", b =>
                 {
                     b.HasOne("TrashTenor.Api.Data.PickupDay", null)
                         .WithMany()
                         .HasForeignKey("Date")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TrashTenor.Api.Data.Delivery", b =>
+                {
+                    b.HasOne("TrashTenor.Api.Data.PickupDay", null)
+                        .WithMany()
+                        .HasForeignKey("Date")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TrashTenor.Api.Data.DeviceProfile", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TrashTenor.Api.Data.DeviceProfile", b =>
+                {
+                    b.HasOne("TrashTenor.Api.Data.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

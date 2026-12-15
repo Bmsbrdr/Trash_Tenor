@@ -71,7 +71,6 @@ dialog { padding: clamp(1rem, 4vw, 1.5rem); width: min(calc(100% - 2rem), 32rem)
 .stack label {display:grid; gap:.4rem; min-width:0}
 .stack > *, .stack select, .stack input {min-width:0; max-width:100%}
 #plan-error {color:#983721; margin:.8rem 0}
-#chat-alert {padding:1rem; background:#fff0c8; margin-bottom:1rem}
 #matches ol {max-height:14rem; overflow:auto}
 dialog::backdrop { background: #152b24a3; }
 .dialog-header { display: flex; justify-content: space-between; align-items: start; gap: .6rem; }
@@ -195,4 +194,33 @@ dialog::backdrop {backdrop-filter:blur(4px)}
   .top-inner {flex-wrap:wrap;padding-block:.5rem}
   .brand-icon {width:26px}
   nav a {padding-inline:.45rem}
+}
+#avatar {background:var(--gold);color:var(--ink);font-weight:800;max-width:9ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:2.4rem;text-align:center;padding-inline:.6rem}
+#choose p {margin-block:.9rem}
+#choices {grid-template-columns:repeat(auto-fit,minmax(6rem,1fr))}
+#choices button {width:100%;overflow-wrap:anywhere}
+.filters {display:flex;gap:.3rem;background:#dfece4;border-radius:1rem;padding:.25rem}
+.filters button {color:var(--muted);padding:.6rem .8rem;border:none;border-radius:.8rem;background:transparent;font-size:.92rem;font-weight:650;min-height:44px}
+.filters [aria-pressed=true] {background:white;color:var(--green);box-shadow:var(--shadow)}
+.days article.personal {border:2px solid #12976c;background:#f4fff8}
+.personal .assignee {color:#006747;font-weight:800}
+.personal .stamp {background:var(--green);color:white}
+.days article.urgent {border-color:#e48a17;background:#fffbef}
+.urgent .stamp {background:#ffe5a0;color:#7c4106}
+.highlight.urgent {background:#ffedc9}
+.highlight.urgent .eyebrow {color:#87450d}
+.days article.complete {background:#f8faf8;border-color:#cddbd3}
+.bubble {display:inline-block;min-width:1.55rem;padding:.1rem .35rem;border-radius:2rem;margin-left:.4rem;background:#bb2842;color:white}
+#other-chats {margin-bottom:1rem;color:#91263d}
+#push-options label {display:flex;gap:.65rem;align-items:center;min-height:2.5rem}
+#push-options input {width:1.25rem;height:1.25rem;min-height:0;accent-color:var(--green);flex:none}
+@media(max-width:32rem){
+  .top-inner:has(nav:not([hidden])) {display:grid;grid-template-columns:1fr auto;padding-block:.55rem;gap:.45rem}
+  .top-inner nav:not([hidden]) {display:contents}
+  .top-inner nav a[data-view] {grid-row:2;text-align:center}
+  .top-inner:has(nav:not([hidden])) {grid-template-columns:1fr 1fr}
+  .top-inner nav #avatar {grid-row:1;grid-column:2}
+  #avatar {margin-left:auto}
+  .filters {width:100%}
+  .filters button {flex:1}
 }

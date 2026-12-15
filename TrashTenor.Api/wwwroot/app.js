@@ -11,9 +11,33 @@ const colors = new Map([
   ["grau", "#71817b"], ["grün", "#558358"], ["orange", "#ca692d"],
   ["rot", "#e02834"], ["schwarz", "#252a28"], ["weiß", "#fffefa"]
 ]);
-let currentDays = [], lastChat;
+let currentDays = [], me = null, mineOnly = false, snapshot, readThrough = 0;
 const identity = byId("identity");
-identity.onchange = () => localStorage.setItem("trash-tenor-author",identity.value);
+const choose = byId("choose");
+const isMine = day => !!me && day.person === me.name;
+function filterDays(mine) {
+  mineOnly = mine && !!me;
+  byId("mine").setAttribute("aria-pressed",String(mineOnly));
+  byId("all").setAttribute("aria-pressed",String(!mineOnly));
+  if (snapshot) renderDashboard(snapshot);
+}
+byId("mine").onclick = () => filterDays(true);
+byId("all").onclick = byId("other-chats").onclick = () => filterDays(false);
+
+async function chooseProfile(personId) {
+  if (!personId) return;
+  await api("/profile","PUT",{personId:Number(personId)});
+  choose.close();
+  ++dashboardRevision;
+  await loadDashboard();
+  if (selectedView() === "verwaltung") await loadPush();
+  notice("Du bist als " + me.name + " angemeldet.");
+  await followNotification();
+}
+identity.onchange = () => run(identity,() => chooseProfile(identity.value).catch(error => {
+  identity.value = me?.id ?? "";
+  throw error;
+}));
 let authenticated = false;
 let dashboardRevision = 0;
 let dashboardLoad;
@@ -113,10 +137,15 @@ function renderBin(bin) {
   description.append(node("strong", binLabel(bin)), node("div", bin.done ? "Erledigt" : "Offen", "status"));
   info.append(dot, description);
   const toggle = action(bin.done ? "Zurücksetzen" : "✓ Bestätigen", bin.done ? "secondary" : "primary", async () => {
+    if (!me) {
+      await loadPeople();
+      if (!choose.open) notice("Lege in der Verwaltung zuerst dein Kürzel an.");
+      return;
+    }
     ++pendingBinUpdates;
     ++dashboardRevision;
     try {
-      await api("/bins/" + bin.id, "PUT", { done: !bin.done, personId: Number(identity.value) || null });
+      await api("/bins/" + bin.id, "PUT", { done: !bin.done, personId: me?.id ?? null });
     } finally {
       --pendingBinUpdates;
       ++dashboardRevision;
@@ -132,16 +161,23 @@ function renderBin(bin) {
 function renderDay(day, tomorrow) {
   const card = node("article", null, "card");
   card.dataset.date = day.date;
+  card.classList.toggle("personal",isMine(day));
+  card.classList.toggle("urgent",isMine(day) && day.date === tomorrow && day.bins.some(b => !b.done));
+  card.classList.toggle("complete",day.bins.every(b => b.done));
   const head = node("div", null, "day-head");
   const title = node("div", null, "day-title");
   const stamp = node("time", null, "stamp");
   stamp.dateTime = day.date;
   const month = new Date(day.date).toLocaleDateString("de-DE",{month:"short", timeZone:"UTC"});
   stamp.append(node("strong",day.date.slice(-2)),node("span",month));
-  title.append(node("h2", day.date === tomorrow ? "Morgen" : displayDate(day.date)), node("p", day.person ? "Zuständig: " + day.person : "Noch nicht zugeteilt", "assignee"));
+  title.append(node("h2", day.date === tomorrow ? "Morgen" : displayDate(day.date)), node("p", isMine(day) ? "Dein Dienst" : day.person ? "Zuständig: " + day.person : "Noch nicht zugeteilt", "assignee"));
   const open = action("Terminchat", "secondary", () => openChat(day.date));
   open.dataset.dashboardControl = "chat-" + day.date;
   open.setAttribute("aria-label", "Terminchat für " + displayDate(day.date));
+  if (day.unread) {
+    open.append(node("span",day.unread > 99 ? "99+" : String(day.unread),"bubble"));
+    open.setAttribute("aria-label",open.getAttribute("aria-label")+", "+day.unread+" ungelesen");
+  }
   const actions = node("div",null,"day-actions");
   actions.append(open);
   head.append(stamp, title, actions);
@@ -154,12 +190,21 @@ function renderDay(day, tomorrow) {
 
 function renderDashboard(dashboard) {
   currentDays = dashboard.days;
-  if (lastChat != null && dashboard.lastMessageId > lastChat) {
-    byId("chat-alert").hidden = false;
-    byId("chat-alert").textContent = "Neue Nachricht im Terminchat.";
+  snapshot = dashboard;
+  const lostProfile = me && !dashboard.me;
+  me = dashboard.me ?? null;
+  if (lostProfile) {
+    mineOnly = false;
+    byId("all").setAttribute("aria-pressed","true");
+    byId("mine").setAttribute("aria-pressed","false");
+    void loadPeople().catch(e => notice(e.message,true));
   }
-  lastChat = dashboard.lastMessageId;
-  const signature = JSON.stringify(dashboard);
+  identity.value = me?.id ?? "";
+  byId("avatar").textContent = me?.name ?? "?";
+  byId("avatar").setAttribute("aria-label",me ? "Mein Profil: "+me.name : "Kürzel wählen");
+  byId("mine").disabled = !me;
+  byId("mine").title = me ? "" : "Wähle zuerst dein Kürzel in der Verwaltung.";
+  const signature = JSON.stringify([dashboard,mineOnly]);
   if (signature === dashboardSignature) return;
   const container = byId("days");
   const focused = document.activeElement;
@@ -170,18 +215,21 @@ function renderDashboard(dashboard) {
     return rect.bottom > 0 && rect.top < window.innerHeight;
   });
   const anchorTop = anchor?.getBoundingClientRect().top;
-  const tomorrow = dashboard.days.find(day => day.date === dashboard.tomorrow);
+  const visible = mineOnly ? currentDays.filter(isMine) : currentDays;
+  const tomorrow = visible.find(day => day.date === dashboard.tomorrow);
   const pending = tomorrow?.bins.filter(bin => !bin.done) ?? [];
   byId("today-label").textContent = displayDate(dashboard.today);
-  const next = pending.length ? tomorrow : dashboard.days.find(d => d.bins.some(b => !b.done));
-  const empty = dashboard.days.length === 0;
+  const next = pending.length ? tomorrow : visible.find(d => d.bins.some(b => !b.done));
+  const empty = !currentDays.length;
+  const none = mineOnly && !visible.length;
+  byId("tomorrow").classList.toggle("urgent",!!pending.length && isMine(tomorrow));
   byId("tomorrow").hidden = false;
   byId("next-label").textContent = pending.length ? "Morgen ist Abholung" :
     next ? "Nächste Abholung · " + displayDate(next.date) : "Euer Kalender";
   byId("tomorrow-title").textContent = pending.length ?
-    (next.person ? next.person + ", heute rausstellen!" : "Heute rausstellen!") :
-    next ? (next.person ? next.person + " ist dran" : "Dienst noch offen") :
-    empty ? "Los geht’s!" : "Alles erledigt!";
+    (isMine(next) ? me.name + ", heute rausstellen!" : next.person ? next.person + " ist dran" : "Heute rausstellen!") :
+    next ? (isMine(next) ? "Dein nächster Dienst" : next.person ? next.person + " ist dran" : "Dienst noch offen") :
+    empty ? "Los geht’s!" : none ? "Du hast frei!" : "Alles erledigt!";
   byId("next-link").hidden = !empty;
   const reminders = byId("reminders");
   reminders.replaceChildren();
@@ -189,8 +237,11 @@ function renderDashboard(dashboard) {
     for (const bin of next.bins.filter(b => !b.done))
       reminders.append(node("li",binLabel(bin) + (bin.isExample ? " · Beispiel" : "")));
     if (pending.length && !next.person) reminders.append(node("li","Noch nicht zugeteilt"));
-  } else reminders.append(node("li",empty ? "Legt eure Kürzel an und importiert den Abfallkalender." : "Alle geplanten Tonnen stehen draußen."));
-  const children = dashboard.days.map(day => renderDay(day, dashboard.tomorrow));
+  } else reminders.append(node("li",empty ? "Legt eure Kürzel an und importiert den Abfallkalender." : none ? "Dir ist aktuell kein Dienst zugeteilt." : mineOnly ? "Deine Tonnen stehen draußen." : "Alle geplanten Tonnen stehen draußen."));
+  const hiddenUnread = mineOnly && currentDays.filter(d => !isMine(d)).reduce((n,d) => n+d.unread,0);
+  byId("other-chats").hidden = !hiddenUnread;
+  byId("other-chats").textContent = hiddenUnread+" ungelesen bei anderen Diensten · Alle anzeigen";
+  const children = visible.map(day => renderDay(day, dashboard.tomorrow));
 
   container.replaceChildren(...children);
   dashboardSignature = signature;
@@ -239,7 +290,8 @@ function renderPeople(people) {
     const line = node("li", null, "person");
     const remove = action("Entfernen", "secondary", async () => {
       await api("/people/" + person.id, "DELETE");
-      await loadPeople();
+      await loadDashboard();
+      await Promise.all([loadPeople(),loadPush()]);
       notice("Kürzel entfernt.");
     });
     remove.setAttribute("aria-label", "Kürzel " + person.name + " entfernen");
@@ -254,8 +306,18 @@ async function loadPeople() {
   const people = await api("/people");
   renderPeople(people);
   const options = () => people.map(p => new Option(p.name,p.id));
-  identity.replaceChildren(new Option("Ohne Kürzel",""),...options());
-  if (people.some(p => String(p.id) === storedAuthor())) identity.value = storedAuthor();
+  identity.replaceChildren(new Option("Kürzel auswählen",""),...options());
+  identity.options[0].disabled = true;
+  identity.value = me?.id ?? "";
+  identity.disabled = !people.length;
+  if (!me && authenticated && people.length && selectedView() === "termine" && !choose.open) {
+    byId("choices").replaceChildren(...people.map(person => {
+      const button = node("button",person.name,"secondary");
+      button.onclick = () => run(button,() => chooseProfile(person.id),msg => byId("choice-error").textContent=msg || "");
+      return button;
+    }));
+    choose.showModal();
+  }
   byId("away-person").replaceChildren(...options());
   const away = await api("/absences");
   byId("away-list").replaceChildren(...away.map(a => action(
@@ -275,6 +337,7 @@ function selectedView() {
 
 function showLogin() {
   authenticated = false;
+  choose.close();
   if (chat.open) chat.close();
   if (byId("plan").open) byId("plan").close();
   for (const id of ["navigation", "termine", "verwaltung"]) byId(id).hidden = true;
@@ -295,25 +358,22 @@ function showView() {
 }
 
 async function navigate(dashboardAlreadyLoaded = false) {
-  if (showView() === "verwaltung") await Promise.all([loadPeople(), loadSettings()]);
-  else await Promise.all([loadPeople(), dashboardAlreadyLoaded ? null : loadDashboard()]);
+  const view = showView();
+  if (!dashboardAlreadyLoaded) await loadDashboard();
+  await loadPeople();
+  if (view === "verwaltung") await Promise.all([loadSettings(),loadPush()]);
+  else if (!choose.open) await followNotification();
 }
 
-function storedAuthor() {
-  try {
-    return localStorage.getItem("trash-tenor-author") ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function saveAuthor() {
-  identity.value = author.value;
-  try {
-    localStorage.setItem("trash-tenor-author", author.value);
-  } catch {
-    // The form still works when storage is disabled.
-  }
+async function followNotification() {
+  const match = location.hash.match(/^#(chat|day)-(\d{4}-\d{2}-\d{2})$/);
+  if (!match) return;
+  filterDays(false);
+  history.replaceState(null,"","#termine");
+  const card = document.querySelector('[data-date="'+match[2]+'"]');
+  if (!card) return notice("Dieser Termin ist nicht mehr verfügbar.");
+  card.scrollIntoView({block:"center"});
+  if (match[1] === "chat") await openChat(match[2]);
 }
 
 function chatPath(date) {
@@ -325,7 +385,7 @@ function renderMessages(messages) {
   if (signature === lastMessageList) return;
   lastMessageList = signature;
   const list = byId("messages");
-  const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 32;
+  const nearBottom = list.firstElementChild?.classList.contains("empty") || list.scrollHeight - list.scrollTop - list.clientHeight < 32;
   const items = messages.map(message => {
     const line = node("li", null, "message-item");
     const created = new Date(message.createdAt);
@@ -345,6 +405,13 @@ async function updateChat(date) {
     const messages = await api(chatPath(date));
     if (chatDate === date && request === chatRequest && chat.open) {
       renderMessages(messages);
+      const last = messages.at(-1)?.id;
+      const list = byId("messages");
+      const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 32;
+      if (me && !document.hidden && atEnd && last > readThrough) {
+        await api("/days/"+date+"/read","PUT",{personId:me.id,through:last});
+        if (chatDate === date && request === chatRequest) readThrough = last;
+      }
       if (chatLoadFailed) {
         chatLoadFailed = false;
         if (byId("chat-status").textContent === "Nachrichten konnten nicht geladen werden.") chatStatus();
@@ -359,20 +426,17 @@ async function updateChat(date) {
 }
 
 async function openChat(date) {
-  const people = await api("/people");
   if (!authenticated || selectedView() !== "termine" || chat.open) return;
-  byId("chat-alert").hidden = true;
+  readThrough = 0;
   chatDate = date;
   chatLoadFailed = false;
   lastMessageList = undefined;
   byId("chat-date").textContent = displayDate(date);
   byId("message").value = "";
   byId("messages").replaceChildren(node("li", "Nachrichten werden geladen …", "empty"));
-  author.replaceChildren(...people.map(person => new Option(person.name, person.id)));
-  const saved = storedAuthor();
-  if (Array.from(author.options).some(option => option.value === saved)) author.value = saved;
-  byId("chat-form").hidden = !people.length;
-  chatStatus(people.length ? "" : "Lege in der Verwaltung ein Kürzel an, um Nachrichten zu schreiben.");
+  author.textContent = me ? "Du schreibst als "+me.name : "";
+  byId("chat-form").hidden = !me;
+  chatStatus(me ? "" : "Wähle in der Verwaltung dein Kürzel, um zu schreiben.");
   chat.showModal();
   await pollChat();
 }
@@ -392,7 +456,7 @@ chat.addEventListener("close", () => {
   ++chatRequest;
   pollDashboard();
 });
-author.addEventListener("change", saveAuthor);
+
 
 bindForm("chat-form", async () => {
   const date = chatDate;
@@ -403,9 +467,9 @@ bindForm("chat-form", async () => {
     chatStatus("Gib eine Nachricht ein.");
     return;
   }
-  await api(chatPath(date), "POST", { personId: Number(author.value), text });
+  await api(chatPath(date), "POST", { personId: me.id, text });
   if (!chat.open || chatDate !== date) return;
-  saveAuthor();
+
   if (input.value === submitted) input.value = "";
   await updateChat(date);
 }, chatStatus);
@@ -454,6 +518,7 @@ loginForm.addEventListener("submit", event => {
 
 window.addEventListener("hashchange", () => {
   if (!authenticated) return;
+  choose.close();
   if (chat.open) chat.close();
   if (byId("plan").open) byId("plan").close();
   notice();
@@ -489,7 +554,7 @@ async function initialize() {
 }
 
 byId("retry").addEventListener("click", () => void initialize());
-void initialize();
+window.addEventListener("DOMContentLoaded",initialize);
 const plan = byId("plan");
 function panel(title) {
   byId("plan-title").textContent = title;

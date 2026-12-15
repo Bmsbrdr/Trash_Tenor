@@ -22,7 +22,10 @@ public class HouseholdApiTests
                 builder.UseSetting("HOUSEHOLD_KEY",key);
                 builder.UseSetting("DATABASE_URL","");
                 builder.UseSetting("ConnectionStrings:Sqlite",$"Data Source={directory.FullName}/test.db;Pooling=False");
-                builder.ConfigureServices(services => services.AddSingleton<TimeProvider>(new FixedClock()));
+                builder.ConfigureServices(services => {
+                    services.AddSingleton<TimeProvider>(new FixedClock());
+                    services.PostConfigureAll<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>(o => o.TimeProvider=TimeProvider.System);
+                });
             });
             using var browser = app.CreateClient();
             using var android = app.CreateClient();

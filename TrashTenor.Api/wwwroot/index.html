@@ -6,7 +6,10 @@
   <meta name="theme-color" content="#103e39">
   <title>Trash Tenor · Abfallkalender</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon-192.png">
   <script src="/app.js" defer></script>
+  <script src="/push.js" defer></script>
 </head>
 <body>
   <header class="top">
@@ -21,6 +24,7 @@
       <nav id="navigation" hidden aria-label="Hauptnavigation">
         <a href="#termine" data-view="termine">Termine</a>
         <a href="#verwaltung" data-view="verwaltung">Verwaltung</a>
+        <a id="avatar" href="#verwaltung" aria-label="Mein Profil">?</a>
       </nav>
     </div>
   </header>
@@ -55,10 +59,13 @@
         </div>
       </section>
       <div class="tools">
-        <label>Mein Kürzel <select id="identity"><option value="">Ohne Kürzel</option></select></label>
+        <div class="filters" role="group" aria-label="Terminfilter">
+          <button id="all" aria-pressed="true">Alle Termine</button>
+          <button id="mine" aria-pressed="false">Meine Dienste</button>
+        </div>
         <button id="new-entry" class="secondary">+ Leerung hinzufügen</button>
       </div>
-      <p id="chat-alert" role="status" hidden></p>
+      <button id="other-chats" class="secondary" hidden></button>
       <div id="days" class="days" aria-busy="true"></div>
     </section>
     <section id="verwaltung" hidden aria-labelledby="settings-title">
@@ -66,6 +73,24 @@
         <div><p class="eyebrow">Abfallkalender</p><h1 id="settings-title">Verwaltung</h1></div>
       </div>
       <div class="settings-grid">
+        <section class="card stack">
+          <h2>Mein Profil</h2>
+          <label>Mein Kürzel<select id="identity"></select></label>
+          <small>Gilt für Dienste, Bestätigungen und Chats auf diesem Gerät. Bei einem Wechsel wird Push für dieses Gerät deaktiviert.</small>
+        </section>
+        <section class="card stack" id="push-card">
+          <h2>Benachrichtigungen</h2>
+          <small id="push-info" role="status"></small>
+          <div class="stack" id="push-options" hidden>
+            <label><input id="early" type="checkbox"> Am Vorabend um 18 Uhr</label>
+            <label><input id="late" type="checkbox"> Falls noch offen um 20 Uhr</label>
+            <label><input id="confirmations" type="checkbox"> Andere bestätigen eine Tonne</label>
+            <label><input id="chats" type="checkbox"> Neue Chatnachrichten</label>
+            <button class="primary" id="enable-push">Push aktivieren</button>
+            <button class="secondary" id="test-push" hidden>Test senden</button>
+            <button class="secondary" id="disable-push" hidden>Push deaktivieren</button>
+          </div>
+        </section>
         <section class="card stack">
           <h2>Abfallkalender finden</h2>
           <form id="lookup" class="stack">
@@ -116,6 +141,11 @@
       </div>
     </section>
   </main>
+  <dialog id="choose" aria-labelledby="who"><h2 id="who">Wer bist du?</h2>
+    <p>Wähle dein Kürzel für deine Dienste und den Terminchat.</p>
+    <div id="choices" class="stack"></div><p id="choice-error" role="alert"></p>
+    <a href="#verwaltung" onclick="this.closest('dialog').close()">Kürzel verwalten →</a>
+  </dialog>
   <dialog id="plan"><div class="dialog-header"><h2 id="plan-title"></h2><button class="secondary" onclick="this.closest('dialog').close()">Schließen</button></div>
     <p id="plan-error" role="alert"></p><div id="plan-body" class="stack"></div></dialog>
   <dialog id="chat" aria-labelledby="chat-title">
@@ -126,7 +156,7 @@
     <p id="chat-status" role="status" hidden></p>
     <ol id="messages" class="messages"></ol>
     <form id="chat-form" class="stack">
-      <div class="field"><label for="author">Dein Kürzel</label><select id="author" required></select></div>
+      <p id="author"></p>
       <div class="field"><label for="message">Nachricht</label><textarea id="message" rows="2" required maxlength="2000"></textarea></div>
       <button class="primary">Senden</button>
     </form>

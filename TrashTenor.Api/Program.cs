@@ -42,6 +42,10 @@ builder.Services.AddHttpClient<Abfallnavi>(c => {
     c.MaxResponseContentBufferSize = 8000000;
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<Schedule>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton(new HouseholdVersion(cookieVersion));
+builder.Services.AddScoped<Profile>();
+builder.Services.AddNotifications();
 builder.Services.AddSingleton<Retention>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Retention>());
 builder.Services.AddSingleton<IWasteCalendarProvider, MockWasteCalendarProvider>();
@@ -104,6 +108,7 @@ app.MapPost("/api/session", async (KeyRequest input, HttpContext ctx) =>
     await ctx.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, new AuthenticationProperties { IsPersistent = true });
     return Results.NoContent();
 }).RequireRateLimiting("login");
+app.MapReminderJob();
 var api = app.MapGroup("/api");
 api.AddEndpointFilter(async (context, next) =>
 {
@@ -114,15 +119,26 @@ api.AddEndpointFilter(async (context, next) =>
     await db.LockHousehold(context.HttpContext.RequestAborted);
     var result = await next(context);
     await tx.CommitAsync();
+    if (db.ChangeTracker.Entries<Delivery>().Any())
+        context.HttpContext.RequestServices.GetRequiredService<PushWorker>().Wake();
     return result;
 });
-api.MapGet("/dashboard", async (HouseholdDb db, TimeProvider clock) =>
+api.MapProfiles();
+api.MapNotifications();
+api.MapGet("/dashboard", async (HouseholdDb db, TimeProvider clock, Profile profile) =>
 {
     var today = HouseholdClock.Today(clock.GetUtcNow());
+    var me = await profile.Me();
+    var unread = me == null ? new Dictionary<DateOnly,int>() : await db.Messages
+        .Where(m => m.Date >= today && m.Author != me.Name &&
+            !db.Reads.Any(r => r.Date == m.Date && r.PersonId == me.Id && r.Through >= m.Id))
+        .GroupBy(m => m.Date).Select(g => new {Date=g.Key, Count=g.Count()})
+        .ToDictionaryAsync(g => g.Date,g => g.Count);
     var days = await db.Days.AsNoTracking().Where(d => d.Date >= today).OrderBy(d => d.Date)
         .Select(d => new DayDto(d.Date, d.Person == null ? null : d.Person.Name,
             d.Bins.OrderBy(b => b.Id).Select(b => new BinDto(b.Id,b.Type,CalendarImport.BinColor(b.Type,b.Color),b.Done,b.IsExample)).ToList())).ToListAsync();
-    return new DashboardDto(today, today.AddDays(1), days, await db.Messages.MaxAsync(m => (int?)m.Id) ?? 0);
+    return new DashboardDto(today, today.AddDays(1), days.Select(d => d with { Unread=unread.GetValueOrDefault(d.Date) }).ToList(),
+        await db.Messages.MaxAsync(m => (int?)m.Id) ?? 0, me);
 });
 api.MapPlanning();
 api.MapNavi();
@@ -145,6 +161,8 @@ api.MapDelete("/people/{id:int}", async (int id, HouseholdDb db, Schedule schedu
     var person = await db.People.FindAsync(id);
     if (person?.Active != true) return Results.NotFound();
     person.Active = false;
+    await db.Devices.Where(d => d.PersonId == id).ExecuteDeleteAsync();
+    await db.Reads.Where(r => r.PersonId == id).ExecuteDeleteAsync();
     await db.SaveChangesAsync();
     await schedule.Rotate(HouseholdClock.Today(clock.GetUtcNow()));
     return Results.NoContent();
@@ -186,8 +204,10 @@ api.MapPost("/import", async (HttpRequest req, Schedule schedule, TimeProvider c
 });
 api.MapGet("/days/{date}/messages", (DateOnly date, HouseholdDb db) => db.Messages.Where(m => m.Date == date)
     .OrderBy(m => m.Id).Select(m => new MessageDto(m.Id,m.Author,m.Text,m.CreatedAt)).ToListAsync());
-api.MapPost("/days/{date}/messages", async (DateOnly date, MessageRequest input, HouseholdDb db, TimeProvider clock) =>
+api.MapPost("/days/{date}/messages", async (DateOnly date, MessageRequest input, HouseholdDb db, TimeProvider clock, Profile profile, Notifications push) =>
 {
+    var me = await profile.Me();
+    if (me != null && me.Id != input.PersonId) return Results.Conflict(new {error="Kürzel geändert. Bitte neu laden."});
     var message = input.Text?.Trim();
     if (string.IsNullOrEmpty(message) || message.Length > 2000) return Error("Nachricht mit 1 bis 2000 Zeichen eingeben.");
     if (!await db.Days.AnyAsync(d => d.Date == date)) return Results.NotFound();
@@ -196,6 +216,7 @@ api.MapPost("/days/{date}/messages", async (DateOnly date, MessageRequest input,
     var entry = new DayMessage { Date = date, Author = person.Name, Text = message, CreatedAt = clock.GetUtcNow().UtcDateTime };
     db.Messages.Add(entry);
     await db.SaveChangesAsync();
+    await push.NotifyOthers(date,person.Id,$"chat-{entry.Id}",$"Neue Nachricht von {person.Name} zur Abholung am {date:dd.MM.}",true);
     return Results.Ok(new MessageDto(entry.Id,entry.Author,entry.Text,entry.CreatedAt));
 });
 app.Run();

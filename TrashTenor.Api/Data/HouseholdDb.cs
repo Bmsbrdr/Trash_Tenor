@@ -57,6 +57,9 @@ public class HouseholdSettings
 public abstract class HouseholdDb(DbContextOptions options) : DbContext(options), IDataProtectionKeyContext
 {
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+    public DbSet<DeviceProfile> Devices => Set<DeviceProfile>();
+    public DbSet<ChatRead> Reads => Set<ChatRead>();
+    public DbSet<Delivery> Deliveries => Set<Delivery>();
     public DbSet<Absence> Absences => Set<Absence>();
     public DbSet<Person> People => Set<Person>();
     public DbSet<PickupDay> Days => Set<PickupDay>();
@@ -72,6 +75,13 @@ public abstract class HouseholdDb(DbContextOptions options) : DbContext(options)
 
     protected override void OnModelCreating(ModelBuilder model)
     {
+        model.Entity<DeviceProfile>().HasIndex(d => d.Endpoint).IsUnique();
+        model.Entity<DeviceProfile>().HasOne<Person>().WithMany().HasForeignKey(d => d.PersonId);
+        model.Entity<ChatRead>().HasKey(r => new { r.PersonId, r.Date });
+        model.Entity<ChatRead>().HasOne<PickupDay>().WithMany().HasForeignKey(r => r.Date);
+        model.Entity<Delivery>().HasKey(d => new { d.DeviceId, d.Event });
+        model.Entity<Delivery>().HasOne<DeviceProfile>().WithMany().HasForeignKey(d => d.DeviceId);
+        model.Entity<Delivery>().HasOne<PickupDay>().WithMany().HasForeignKey(d => d.Date);
         model.Entity<Person>().HasIndex(p => p.Name).IsUnique();
         model.Entity<PickupDay>().HasKey(d => d.Date);
         model.Entity<PickupDay>().HasMany(d => d.Bins).WithOne().HasForeignKey(b => b.Date);

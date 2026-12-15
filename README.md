@@ -21,7 +21,7 @@ SQLite legt beim ersten Start im Arbeitsverzeichnis des Dienstes die Datei `tras
 
 Unter **Verwaltung → Abfallkalender finden** einen Stadtnamen oder eine fünfstellige deutsche PLZ eingeben. Die PLZ geht an [OpenPLZ](https://openplzapi.org/), der Ortsname wird auf dem Server mit den verfügbaren Orten der 19 konfigurierten [Abfallnavi-Regionen](https://github.com/bundesAPI/abfallnavi-api) verglichen. Straße und ggf. Hausnummer auswählen, Vorschau prüfen und Import bestätigen. Die betreffenden IDs werden beim Anbieter abgefragt. Antworten werden 30 Minuten zwischengespeichert. Keine automatische Aktualisierung. Bei fehlender Abdeckung oder Ausfällen die kommunale Kalenderdatei importieren. Die separate Adresse dient dem Beispielanbieter.
 
-**Mein Kürzel** liefert die Vorauswahl für Chat und Dienstübernahme. Quittierungen speichern nur den aktuellen Status. **Dienst & Leerungen** ermöglicht direkte Übernahme oder Tausch zweier offener Tage nach Absprache im Chat. Manuelle Zuteilungen bleiben bei Neuberechnung bestehen, solange die Person verfügbar ist. Abwesenheiten gelten einschließlich beider Grenzen. Bereits begonnene Tage bleiben unverändert. Die letzte Leerung mit Tageschat kann zum Schutz der Nachrichten weder gelöscht noch verschoben werden. Ein erneuter Import kann gelöschte oder verschobene Termine erneut anlegen.
+Nach dem Öffnen das eigene Kürzel wählen. Unter **Verwaltung → Mein Profil** ändern. Der Browser merkt sich die Auswahl über ein separates HttpOnly-Cookie für 90 Tage. Beim Wechsel wird Push auf diesem Gerät deaktiviert. **Meine Dienste** filtert die Terminliste. Die rote Zahl im Terminchat zählt fremde Nachrichten seit dem letzten Lesen über alle Geräte desselben Kürzels. Quittierungen speichern nur den aktuellen Status. **Dienst & Leerungen** ermöglicht direkte Übernahme oder Tausch zweier offener Tage nach Absprache im Chat. Manuelle Zuteilungen bleiben bei Neuberechnung bestehen, solange die Person verfügbar ist. Abwesenheiten gelten einschließlich beider Grenzen. Bereits begonnene Tage bleiben unverändert. Die letzte Leerung mit Tageschat kann zum Schutz der Nachrichten weder gelöscht noch verschoben werden. Ein erneuter Import kann gelöschte oder verschobene Termine erneut anlegen.
 
 ## Aufbewahrung und Datenbank
 
@@ -73,6 +73,18 @@ Auf Render einen Web Service aus dem Image `bmsbrdr/trash-tenor:latest` oder aus
 | `ConnectionStrings__Sqlite` | Optionaler alternativer SQLite-Pfad bei lokalem Betrieb ohne `DATABASE_URL`. |
 
 [Render-Webdienste](https://render.com/docs/web-services) · [Render-PostgreSQL](https://render.com/docs/postgresql-creating-connecting)
+
+## Web Push
+
+Unter **Verwaltung → Benachrichtigungen** auf jedem gewünschten Gerät die Optionen wählen, Push aktivieren, die Betriebssystemfreigabe erteilen und den Test senden. Auf iOS/iPadOS ab 16.4 die HTTPS-Seite über Teilen zum Home-Bildschirm hinzufügen und vom App-Symbol starten. Das funktioniert unabhängig vom nativen Android-Worker. Bei paralleler Nutzung können doppelte Meldungen auftreten.
+
+Für offene eigene Dienste sind 18 und 20 Uhr am Vorabend voreingestellt. Bestätigungen gehen standardmäßig an alle abonnierten anderen Kürzel. Chat-Push ist optional und enthält Absender und Abholtag ohne Nachrichtentext. Bestätigungen nennen Kürzel und Tonne. Diese Angaben können auf dem Sperrbildschirm stehen. Abos laufen mit dem Geräteprofil ab. Tagesbezogene Lesestände und Zustellbelege werden mit dem Tag entfernt.
+
+### Server und Zeitgeber
+
+Als private Render-Umgebungsvariablen ein dauerhaftes VAPID-Paar (P-256, Base64URL, unkomprimierter öffentlicher Punkt und privater 32-Byte-Schlüssel) unter `VAPID_PUBLIC_KEY` und `VAPID_PRIVATE_KEY` setzen. `VAPID_SUBJECT` ist die HTTPS-Kontaktadresse des Betreibers. Bei einem Schlüsselwechsel Push auf allen Geräten neu aktivieren. Der Browser erhält nur den öffentlichen Schlüssel.
+
+`REMINDER_GITHUB_REPO` bezeichnet das vertrauenswürdige Repo im Format Owner/Name. Der Workflow `reminders.yml` sendet ein kurzlebiges GitHub-OIDC-Token an `POST /jobs/reminders`. Der Server prüft Aussteller, Zieladresse, Repo, Workflow und main-Branch. Für eigene Deployments Repo und Dienst-URL in Workflow und Audience in der API anpassen. Nach einem erfolgreichen Deployment prüft ein Probelauf lediglich die Konfiguration. Zeitplan und manuelle Läufe prüfen offene Dienste nur während der Stunden 18 und 20 in Europe/Berlin, je Gerät und Fenster einmal. Ein zweiter Lauf nach 25 Minuten fängt Ausfälle ab. [GitHub-Zeitpläne](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) können sich verzögern und müssen bei öffentlichen Repos nach 60 Tagen ohne Aktivität ggf. unter Actions wieder aktiviert werden. Die Zustellung hängt auch von Browser und Betriebssystem ab.
 
 ## Android
 
