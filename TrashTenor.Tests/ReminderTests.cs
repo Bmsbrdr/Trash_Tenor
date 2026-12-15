@@ -4,6 +4,17 @@ namespace TrashTenor.Tests;
 
 public class ReminderTests
 {
+    [Fact]
+    public void PersonalReminderMatchesOnlyAssignedPerson()
+    {
+        var now = new DateTimeOffset(2026,12,7,18,0,0,TimeSpan.Zero);
+        var today = HouseholdClock.Today(now);
+        var dashboard = new DashboardDto(today,today.AddDays(1),
+            [new DayDto(today.AddDays(1),"B",[new BinDto(1,"Bio",null,false)])]);
+        Assert.Null(ReminderRules.Text(dashboard,now,"A"));
+        Assert.NotNull(ReminderRules.Text(dashboard,now,"b"));
+    }
+
     private static readonly DateOnly Today = new(2026,12,7);
     private static DashboardDto Dashboard(bool done) => new(Today, Today.AddDays(1),
         [new(Today.AddDays(1), "A", [new(1,"Papier","Blau",done), new(2,"Bio","Braun",true)])]);

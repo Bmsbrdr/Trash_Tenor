@@ -1,5 +1,8 @@
 **
 !Dockerfile
+!TrashTenor.Tests/
+!TrashTenor.Tests/**
+!TrashTenor.sln
 !Directory.Build.props
 !TrashTenor.Api/
 !TrashTenor.Api/**

@@ -30,6 +30,16 @@ public sealed class ReminderWorker(Context context, WorkerParameters parameters)
         WorkManager.GetInstance(Platform.AppContext).EnqueueUniquePeriodicWork(WorkName, ExistingPeriodicWorkPolicy.Keep!, request);
     }
 
+    internal static void Configure(string name, bool chats)
+    {
+        lock (DeliveryLock)
+        {
+            ResetDelivery();
+            Preferences.Default.Set("reminders.person", name);
+            Preferences.Default.Set("reminders.chat", chats);
+        }
+    }
+
     internal static void Stop()
     {
         WorkManager.GetInstance(Platform.AppContext).CancelUniqueWork(WorkName);
@@ -42,6 +52,10 @@ public sealed class ReminderWorker(Context context, WorkerParameters parameters)
         {
             connectionRevision++;
             Preferences.Default.Remove(DeliveredKey);
+            Preferences.Default.Remove("reminders.person");
+            Preferences.Default.Remove("reminders.chat");
+            Preferences.Default.Remove("reminders.message");
+            (Platform.AppContext.GetSystemService(Context.NotificationService) as NotificationManager)?.Cancel(2);
             CancelNotification(Platform.AppContext);
         }
     }
@@ -72,7 +86,7 @@ public sealed class ReminderWorker(Context context, WorkerParameters parameters)
 
     private async Task<Result> Check()
     {
-        if (ReminderRules.Window(DateTimeOffset.UtcNow) is null)
+        if (!Preferences.Default.Get("reminders.chat", false) && ReminderRules.Window(DateTimeOffset.UtcNow) is null)
             return Result.InvokeSuccess();
 
         int revision;
@@ -94,7 +108,14 @@ public sealed class ReminderWorker(Context context, WorkerParameters parameters)
 
             var now = DateTimeOffset.UtcNow;
             var window = ReminderRules.Window(now);
-            var text = ReminderRules.Text(dashboard, now);
+            if (Preferences.Default.Get("reminders.chat", false))
+            {
+                var last = Preferences.Default.Get("reminders.message", -1);
+                if (last < 0 || (dashboard.LastMessageId > last &&
+                    Notify(ApplicationContext, "Neue Nachricht im Terminchat.", 2, "Trash Tenor")))
+                    Preferences.Default.Set("reminders.message", dashboard.LastMessageId);
+            }
+            var text = ReminderRules.Text(dashboard, now, Preferences.Default.Get("reminders.person", ""));
             if (window is null || text is null)
                 CancelNotification(ApplicationContext);
             else if (Preferences.Default.Get(DeliveredKey, "") != window && Notify(ApplicationContext, text))
@@ -107,7 +128,7 @@ public sealed class ReminderWorker(Context context, WorkerParameters parameters)
     private static void CancelNotification(Context context) =>
         (context.GetSystemService(Context.NotificationService) as NotificationManager)?.Cancel(NotificationId);
 
-    private static bool Notify(Context context, string text)
+    private static bool Notify(Context context, string text, int id = NotificationId, string title = "Abholung morgen")
     {
         if (context.GetSystemService(Context.NotificationService) is not NotificationManager manager ||
             (OperatingSystem.IsAndroidVersionAtLeast(24) && !manager.AreNotificationsEnabled()) ||
@@ -118,7 +139,7 @@ public sealed class ReminderWorker(Context context, WorkerParameters parameters)
         Notification.Builder builder;
         if (OperatingSystem.IsAndroidVersionAtLeast(26))
         {
-            using var channel = new NotificationChannel(Channel, "Abholerinnerungen", NotificationImportance.Default);
+            using var channel = new NotificationChannel(Channel, "Abholungen und Chat", NotificationImportance.Default);
             manager.CreateNotificationChannel(channel);
             if (manager.GetNotificationChannel(Channel)?.Importance == NotificationImportance.None)
                 return false;
@@ -133,7 +154,7 @@ public sealed class ReminderWorker(Context context, WorkerParameters parameters)
         using (var intent = new Intent(context, typeof(MainActivity)))
         using (var tap = PendingIntent.GetActivity(context, 0, intent, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent))
         using (var style = new Notification.BigTextStyle().BigText(text))
-        using (var notification = builder.SetContentTitle("Abholung morgen")
+        using (var notification = builder.SetContentTitle(title)
             .SetContentText(text)
             .SetStyle(style)
             .SetSmallIcon(global::Android.Resource.Drawable.IcDialogInfo)
@@ -141,7 +162,7 @@ public sealed class ReminderWorker(Context context, WorkerParameters parameters)
             .SetAutoCancel(true)
             .Build())
         {
-            manager.Notify(NotificationId, notification);
+            manager.Notify(id, notification);
         }
         return true;
     }

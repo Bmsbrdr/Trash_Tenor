@@ -34,6 +34,26 @@ namespace TrashTenor.Api.Data.Migrations.Sqlite
                     b.ToTable("DataProtectionKeys");
                 });
 
+            modelBuilder.Entity("TrashTenor.Api.Data.Absence", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("End")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PersonId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("Start")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Absences");
+                });
+
             modelBuilder.Entity("TrashTenor.Api.Data.Bin", b =>
                 {
                     b.Property<int>("Id")
@@ -48,6 +68,12 @@ namespace TrashTenor.Api.Data.Migrations.Sqlite
 
                     b.Property<bool>("Done")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("DoneAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DoneBy")
+                        .HasColumnType("TEXT");
 
                     b.Property<bool>("IsExample")
                         .HasColumnType("INTEGER");
@@ -137,6 +163,9 @@ namespace TrashTenor.Api.Data.Migrations.Sqlite
                         .HasColumnType("TEXT");
 
                     b.Property<int?>("PersonId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Pinned")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Date");

@@ -66,6 +66,13 @@ textarea { resize: vertical; }
 .login-card { max-width: 28rem; margin-inline: auto; display: grid; gap: .8rem; }
 .login-card h1 { font-size: 2rem; margin-bottom: .45rem; }
 dialog { padding: clamp(1rem, 4vw, 1.5rem); width: min(calc(100% - 2rem), 32rem); border: 1px solid var(--line); border-radius: 1rem; background: var(--white); color: var(--ink); }
+.tools {display:flex; align-items:center; flex-wrap:wrap; gap:.7rem; margin:1rem 0}
+.tools label {display:flex; align-items:center; gap:.6rem; white-space:nowrap}
+.stack label {display:grid; gap:.4rem; min-width:0}
+.stack > *, .stack select, .stack input {min-width:0; max-width:100%}
+#plan-error {color:#983721; margin:.8rem 0}
+#chat-alert {padding:1rem; background:#fff0c8; margin-bottom:1rem}
+#matches ol {max-height:14rem; overflow:auto}
 dialog::backdrop { background: #152b24a3; }
 .dialog-header { display: flex; justify-content: space-between; align-items: start; gap: .6rem; }
 .messages { max-height: 35vh; overflow-y: auto; margin-bottom: .85rem; }

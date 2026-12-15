@@ -45,6 +45,12 @@
         <h2 id="tomorrow-title">Heute rausstellen</h2>
         <ul id="reminders"></ul>
       </section>
+      <div class="tools">
+        <label>Mein Kürzel <select id="identity"><option value="">Ohne Kürzel</option></select></label>
+        <button id="new-entry" class="secondary">+ Leerung</button>
+        <button id="history" class="secondary">Verlauf</button>
+      </div>
+      <p id="chat-alert" role="status" hidden></p>
       <div id="days" class="days" aria-busy="true"></div>
     </section>
     <section id="verwaltung" hidden aria-labelledby="settings-title">
@@ -52,6 +58,25 @@
         <div><p class="eyebrow">Abfallkalender</p><h1 id="settings-title">Verwaltung</h1></div>
       </div>
       <div class="settings-grid">
+        <section class="card stack">
+          <h2>Abfallkalender finden</h2>
+          <form id="lookup" class="stack">
+            <label>PLZ oder Stadtname<input name="q" minlength="2" maxlength="80" required></label>
+            <small>Regionale Auswahl über Abfallnavi. Bei PLZ-Suche wird die PLZ an OpenPLZ übermittelt.</small>
+            <button class="primary">Ort suchen</button>
+          </form>
+          <div class="stack" id="matches" aria-live="polite"></div>
+        </section>
+        <section class="card stack">
+          <h2>Abwesenheiten</h2>
+          <form id="absence" class="stack">
+            <label>Kürzel<select id="away-person" required></select></label>
+            <label>Von<input type="date" name="start" required></label>
+            <label>Bis einschließlich<input type="date" name="end" required></label>
+            <button class="primary">Abwesenheit eintragen</button>
+          </form>
+          <div id="away-list" class="stack"></div>
+        </section>
         <section class="card">
           <h2>Kürzel</h2>
           <form id="people-form" class="inline-form">
@@ -83,6 +108,8 @@
       </div>
     </section>
   </main>
+  <dialog id="plan"><div class="dialog-header"><h2 id="plan-title"></h2><button class="secondary" onclick="this.closest('dialog').close()">Schließen</button></div>
+    <p id="plan-error" role="alert"></p><div id="plan-body" class="stack"></div></dialog>
   <dialog id="chat" aria-labelledby="chat-title">
     <header class="dialog-header">
       <div><p class="eyebrow" id="chat-date"></p><h2 id="chat-title">Terminchat</h2></div>

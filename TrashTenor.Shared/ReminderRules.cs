@@ -10,12 +10,13 @@ public static class ReminderRules
         return local.Hour is >= 18 and <= 21 ? local.ToString("yyyy-MM-dd-HH", CultureInfo.InvariantCulture) : null;
     }
 
-    public static string? Text(DashboardDto dashboard, DateTimeOffset now)
+    public static string? Text(DashboardDto dashboard, DateTimeOffset now, string? person = null)
     {
         var today = HouseholdClock.Today(now);
         if (Window(now) == null || dashboard.Today != today || dashboard.Tomorrow != today.AddDays(1)) return null;
         var day = dashboard.Days.FirstOrDefault(d => d.Date == dashboard.Tomorrow);
-        if (day == null) return null;
+        if (day == null || (!string.IsNullOrWhiteSpace(person) &&
+            !string.Equals(day.Person, person, StringComparison.OrdinalIgnoreCase))) return null;
         var open = day.Bins.Where(b => !b.Done).Select(BinLabel).ToList();
         if (open.Count == 0) return null;
         var names = string.Join(", ", open);

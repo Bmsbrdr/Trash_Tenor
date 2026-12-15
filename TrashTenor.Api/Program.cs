@@ -36,6 +36,11 @@ else
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddDataProtection().SetApplicationName("TrashTenor")
     .PersistKeysToDbContext<HouseholdDb>();
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient<Abfallnavi>(c => {
+    c.Timeout = TimeSpan.FromSeconds(8);
+    c.MaxResponseContentBufferSize = 8000000;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<Schedule>();
 builder.Services.AddSingleton<IWasteCalendarProvider, MockWasteCalendarProvider>();
 builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = 4 * 1024 * 1024);
@@ -113,11 +118,10 @@ api.MapGet("/dashboard", async (HouseholdDb db, TimeProvider clock) =>
     var days = await db.Days.AsNoTracking().Where(d => d.Date >= today).OrderBy(d => d.Date)
         .Select(d => new DayDto(d.Date, d.Person == null ? null : d.Person.Name,
             d.Bins.OrderBy(b => b.Id).Select(b => new BinDto(b.Id,b.Type,b.Color,b.Done,b.IsExample)).ToList())).ToListAsync();
-    return new DashboardDto(today, today.AddDays(1), days);
+    return new DashboardDto(today, today.AddDays(1), days, await db.Messages.MaxAsync(m => (int?)m.Id) ?? 0);
 });
-api.MapPut("/bins/{id:int}", async (int id, DoneRequest input, HouseholdDb db) =>
-    await db.Bins.Where(b => b.Id == id).ExecuteUpdateAsync(s => s.SetProperty(b => b.Done, input.Done)) == 1
-        ? Results.NoContent() : Results.NotFound());
+api.MapPlanning();
+api.MapNavi();
 api.MapGet("/people", (HouseholdDb db) => db.People.Where(p => p.Active).OrderBy(p => p.Id)
     .Select(p => new PersonDto(p.Id,p.Name)).ToListAsync());
 api.MapPost("/people", async (NameRequest input, HouseholdDb db, Schedule schedule, TimeProvider clock) =>

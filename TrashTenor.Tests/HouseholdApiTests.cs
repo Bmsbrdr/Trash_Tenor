@@ -61,6 +61,24 @@ public class HouseholdApiTests
             var message = Assert.Single((await browser.GetFromJsonAsync<List<MessageDto>>(chat))!);
             Assert.Equal(author.Name,message.Author);
             Assert.Equal(DateTimeKind.Utc,message.CreatedAt.Kind);
+            Assert.Equal(HttpStatusCode.BadRequest,(await browser.DeleteAsync($"/api/entries/{bin.Id}")).StatusCode);
+            (await browser.PostAsJsonAsync("/api/navi/import",new[]{new {date="2026-12-10",type="Papier"}})).EnsureSuccessStatusCode();
+            var added = (await browser.GetFromJsonAsync<DashboardDto>("/api/dashboard"))!.Days.Last().Bins.Single();
+            (await browser.PutAsJsonAsync($"/api/entries/{added.Id}",new {date="2026-12-11",type="Glas"})).EnsureSuccessStatusCode();
+            var moved = (await browser.GetFromJsonAsync<DashboardDto>("/api/dashboard"))!.Days.Last().Bins.Single();
+            Assert.Equal("Glas",moved.Type);
+            (await browser.DeleteAsync($"/api/entries/{moved.Id}")).EnsureSuccessStatusCode();
+            (await browser.PostAsJsonAsync("/api/people",new NameRequest("B"))).EnsureSuccessStatusCode();
+            (await browser.PostAsJsonAsync("/api/entries",new {date="2026-12-09",type="Bio"})).EnsureSuccessStatusCode();
+            (await browser.PutAsJsonAsync("/api/days/2026-12-08/assignment",new {swap="2026-12-09"})).EnsureSuccessStatusCode();
+            async Task<string?[]> Roster() => (await android.GetFromJsonAsync<DashboardDto>("/api/dashboard"))!
+                .Days.Select(d => d.Person).ToArray();
+            Assert.Equal(new[]{"B","A"},await Roster());
+            (await browser.PostAsJsonAsync("/api/absences",new {personId=author.Id,start="2026-12-09",end="2026-12-10"})).EnsureSuccessStatusCode();
+            Assert.Equal(new[]{"B","B"},await Roster());
+            Assert.Equal(HttpStatusCode.BadRequest,(await browser.PutAsJsonAsync("/api/days/2026-12-09/assignment",new {personId=author.Id})).StatusCode);
+            (await browser.PutAsJsonAsync($"/api/bins/{bin.Id}",new DoneRequest(true,author.Id))).EnsureSuccessStatusCode();
+            Assert.Equal("A",(await android.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/history"))[0].GetProperty("doneBy").GetString());
         }
         finally { directory.Delete(recursive:true); }
     }

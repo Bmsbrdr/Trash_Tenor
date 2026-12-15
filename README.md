@@ -17,11 +17,17 @@ dotnet run --project TrashTenor.Api
 
 SQLite legt beim ersten Start im Arbeitsverzeichnis des Dienstes die Datei `trash-tenor.db` an. Beide Datenbankanbieter führen ihre eigenen EF-Core-Migrationen beim Start aus. Der Haushaltsschlüssel gehört ausschließlich in die Laufzeitkonfiguration. Ein Schlüsselwechsel erfordert eine neue Anmeldung. Die Browser-Sitzungen verwenden HttpOnly-Cookies und in der Haushaltsdatenbank gespeicherte ASP.NET-Schlüssel.
 
+## Haushalt organisieren
+
+Unter **Verwaltung → Abfallkalender finden** einen Stadtnamen oder eine fünfstellige deutsche PLZ eingeben. Die PLZ geht an [OpenPLZ](https://openplzapi.org/), der Ortsname wird auf dem Server mit den verfügbaren Orten der 19 konfigurierten [Abfallnavi-Regionen](https://github.com/bundesAPI/abfallnavi-api) verglichen. Straße und ggf. Hausnummer auswählen, Vorschau prüfen und Import bestätigen. Die betreffenden IDs werden beim Anbieter abgefragt. Antworten werden 30 Minuten zwischengespeichert. Keine automatische Aktualisierung. Bei fehlender Abdeckung oder Ausfällen die kommunale Kalenderdatei importieren. Die separate Adresse dient dem Beispielanbieter.
+
+Unter **Mein Kürzel** die Identität für Quittierungen wählen. Ohne Auswahl bleibt der Name im Verlauf leer. Der Verlauf zeigt die letzten 100 aktuell bestätigten Tonnen. Zurücksetzen entfernt den Eintrag. **Dienst & Leerungen** ermöglicht direkte Übernahme oder Tausch zweier offener Tage nach Absprache im Chat. Manuelle Zuteilungen bleiben bei Neuberechnung bestehen, solange die Person verfügbar ist. Abwesenheiten gelten einschließlich beider Grenzen. Bereits begonnene Tage bleiben unverändert. Die letzte Leerung mit Tageschat kann zum Schutz der Nachrichten weder gelöscht noch verschoben werden. Ein erneuter Import kann gelöschte oder verschobene Termine erneut anlegen.
+
 ## Kalender und Rotation
 
 - Der Import akzeptiert `.ics` und `.ical` bis 4 MB, einschließlich Ganztagsterminen, Zeitzonen und Serien mit Ausnahmen. Serien werden vom aktuellen Berliner Kalendertag bis zwei Jahre im Voraus eingelesen. Ein späterer Import verlängert diesen Zeitraum.
 - Ein Import ergänzt Termine. Ein bereits bekannter Eintrag mit gleichem Abholtag und gleicher Tonnenart behält seine Quittierung und den Tageschat. Eine aus einer späteren Datei entfernte Leerung bleibt im Haushalt gespeichert.
-- Bei neuen Abholtagen oder Änderungen an der Kürzelliste verteilt das Backend vollständig offene künftige Tage chronologisch in der Anlegereihenfolge der aktiven Kürzel. Bereits begonnene und heutige Dienste behalten ihre Zuordnung. Ohne aktives Kürzel erscheint „Noch nicht zugeteilt“.
+- Bei neuen Abholtagen oder Änderungen an der Kürzelliste verteilt das Backend vollständig offene künftige Tage chronologisch in der Anlegereihenfolge der aktiven Kürzel. Begonnene Dienste behalten ihre Zuordnung, heutige offene Dienste nur bei Verfügbarkeit. Ohne aktives Kürzel erscheint „Noch nicht zugeteilt“.
 - Die Schreibidentität wird auf jedem Gerät gewählt. Jeder mit dem Haushaltsschlüssel kann den Kalender verwalten und im Namen eines aktiven Kürzels schreiben. Ein geöffneter Tageschat lädt neue Nachrichten automatisch nach.
 
 ## Docker und Render
@@ -37,7 +43,16 @@ Das lokale Beispiel verwendet den bereits gesetzten Haushaltsschlüssel und ein 
 docker push bmsbrdr/trash-tenor:latest
 ```
 
-Ohne lokales Docker prüft GitHub Actions beim ersten Push auf `main` und bei späteren Änderungen am Container automatisch den Image-Build und den Containerstart. Unter **Actions → Container prüfen → Run workflow** lässt sich derselbe Test manuell starten. Der Linux-Runner prüft den abweichenden Port 8181, die Web-Oberfläche, den Zugriffsschutz und die Erstellung einer Sitzung.
+**GitHub Actions → Trash Tenor CI** startet bei relevanten Änderungen auf main, bei Pull Requests und über **Run workflow**. Der Build führt die .NET-Tests im Docker-Target `tests` aus. Bei erfolgreichen Push- und manuellen Builds steht das Linux-amd64-Image 14 Tage als Artefakt bereit. ZIP entpacken und im entpackten Ordner ausführen:
+
+```powershell
+if ((Get-FileHash .\trash-tenor.tar.gz).Hash -ne ((Get-Content .\SHA256SUMS) -split ' ')[0]) { throw 'Prüfsumme falsch' }
+docker load -i .\trash-tenor.tar.gz
+```
+
+Danach kann das Image wie oben beschrieben manuell hochgeladen werden. Die Pipeline veröffentlicht weder auf Docker Hub noch auf Render. Der separate Workflow **Android prüfen** kompiliert die App im Debug-Modus.
+
+ Der Linux-Runner prüft den abweichenden Port 8181, die Web-Oberfläche, den Zugriffsschutz und die Erstellung einer Sitzung.
 
 Auf Render einen Web Service aus dem Image `bmsbrdr/trash-tenor:latest` oder aus dem GitHub-Repository mit dem Dockerfile im Root erstellen. Den Health-Check auf `/health` setzen. Beim Image-Deployment nach einem neuen Push ein Deployment auslösen. [Render-Dokumentation für Docker-Images](https://render.com/docs/deploying-an-image)
 
@@ -63,7 +78,7 @@ dotnet build TrashTenor.App/TrashTenor.App.csproj -t:Run -c Debug -f net10.0-and
 
 Beim ersten Start die HTTPS-Adresse des Dienstes und den Haushaltsschlüssel eingeben und Android-Benachrichtigungen erlauben. Für den lokalen Emulator ist im Debug-Build `http://10.0.2.2:8080` die Adresse des Entwicklungsrechners.
 
-Alle eingerichteten Geräte prüfen im Hintergrund den Serverstatus. In der Zeitzone Europe/Berlin gibt es am Vorabend je ein Erinnerungsfenster ab 18, 19, 20 und 21 Uhr. Pro Gerät und Fenster erscheint höchstens ein Hinweis für die noch offenen Tonnen. Android bestimmt die tatsächliche Ausführungszeit. Nach einem verspäteten Abruf zählt nur das aktuelle Fenster, ab 22 Uhr endet die Erinnerung. Chatnachrichten erscheinen im geöffneten Gespräch.
+Unter **Erinnerungen** das eigene Kürzel separat für Android eintragen (leer für alle Dienste) und optional Chathinweise aktivieren. Der erste Abruf setzt den Ausgangsstand. Danach meldet Android neue Nachrichten einschließlich eigener beim nächsten Hintergrundabruf. Mit aktivem Chat prüft WorkManager ungefähr alle 15 Minuten, auch außerhalb der Erinnerungsfenster. Das kann einen schlafenden Server wecken. In der Zeitzone Europe/Berlin gibt es am Vorabend je ein Erinnerungsfenster ab 18, 19, 20 und 21 Uhr. Pro Gerät und Fenster erscheint höchstens ein Hinweis für die noch offenen Tonnen. Android bestimmt die tatsächliche Ausführungszeit. Nach einem verspäteten Abruf zählt nur das aktuelle Fenster, ab 22 Uhr endet die Erinnerung. Chatnachrichten erscheinen im geöffneten Gespräch.
 
 ## Prüfen
 

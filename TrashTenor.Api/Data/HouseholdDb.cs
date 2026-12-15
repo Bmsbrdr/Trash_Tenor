@@ -13,9 +13,18 @@ public class Person
 public class PickupDay
 {
     public DateOnly Date { get; set; }
+    public bool Pinned { get; set; }
     public int? PersonId { get; set; }
     public Person? Person { get; set; }
     public List<Bin> Bins { get; set; } = [];
+}
+
+public class Absence
+{
+    public int Id { get; set; }
+    public int PersonId { get; set; }
+    public DateOnly Start { get; set; }
+    public DateOnly End { get; set; }
 }
 
 public class Bin
@@ -24,6 +33,8 @@ public class Bin
     public DateOnly Date { get; set; }
     public required string Type { get; set; }
     public string? Color { get; set; }
+    public string? DoneBy { get; set; }
+    public DateTime? DoneAt { get; set; }
     public bool Done { get; set; }
     public bool IsExample { get; set; }
 }
@@ -47,6 +58,7 @@ public class HouseholdSettings
 public abstract class HouseholdDb(DbContextOptions options) : DbContext(options), IDataProtectionKeyContext
 {
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+    public DbSet<Absence> Absences => Set<Absence>();
     public DbSet<Person> People => Set<Person>();
     public DbSet<PickupDay> Days => Set<PickupDay>();
     public DbSet<Bin> Bins => Set<Bin>();

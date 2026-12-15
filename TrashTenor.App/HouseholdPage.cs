@@ -205,10 +205,17 @@ internal sealed class HouseholdPage : ContentPage
     private async Task EnableNotifications()
     {
         var permission = await Permissions.RequestAsync<Permissions.PostNotifications>();
-        await DisplayAlertAsync("Erinnerungen",
-            permission == PermissionStatus.Granted
-                ? "Android darf dich am Vorabend an offene Abholungen erinnern."
-                : "Erlaube Benachrichtigungen in den Android-App-Einstellungen, um Erinnerungen zu erhalten.", "OK");
+        if (permission != PermissionStatus.Granted)
+        {
+            await DisplayAlertAsync("Erinnerungen", "Erlaube Benachrichtigungen in den Android-App-Einstellungen.", "OK");
+            return;
+        }
+        var name = await DisplayPromptAsync("Persönliche Erinnerungen",
+            "Dein Kürzel für Abholdienste. Leer lassen für alle Dienste.",
+            initialValue: Preferences.Default.Get("reminders.person", ""), maxLength: 20);
+        if (name == null) return;
+        var chats = await DisplayAlertAsync("Terminchat", "Auch über neue Chatnachrichten im Hintergrund informieren?", "Ja", "Nein");
+        ReminderWorker.Configure(name.Trim(), chats);
     }
 
     private static Task<bool> SetCookie(CookieManager cookies, Uri origin, string value)

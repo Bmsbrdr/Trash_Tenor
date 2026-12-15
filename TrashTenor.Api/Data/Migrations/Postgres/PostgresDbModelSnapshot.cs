@@ -41,6 +41,28 @@ namespace TrashTenor.Api.Data.Migrations.Postgres
                     b.ToTable("DataProtectionKeys");
                 });
 
+            modelBuilder.Entity("TrashTenor.Api.Data.Absence", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("End")
+                        .HasColumnType("date");
+
+                    b.Property<int>("PersonId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("Start")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Absences");
+                });
+
             modelBuilder.Entity("TrashTenor.Api.Data.Bin", b =>
                 {
                     b.Property<int>("Id")
@@ -57,6 +79,12 @@ namespace TrashTenor.Api.Data.Migrations.Postgres
 
                     b.Property<bool>("Done")
                         .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("DoneAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DoneBy")
+                        .HasColumnType("text");
 
                     b.Property<bool>("IsExample")
                         .HasColumnType("boolean");
@@ -153,6 +181,9 @@ namespace TrashTenor.Api.Data.Migrations.Postgres
 
                     b.Property<int?>("PersonId")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("Pinned")
+                        .HasColumnType("boolean");
 
                     b.HasKey("Date");
 

@@ -8,6 +8,11 @@ COPY TrashTenor.Shared/ TrashTenor.Shared/
 COPY TrashTenor.Api/ TrashTenor.Api/
 RUN dotnet publish TrashTenor.Api -c Release --no-restore -o /app
 
+FROM build AS tests
+COPY TrashTenor.Tests/ TrashTenor.Tests/
+COPY TrashTenor.sln .
+RUN dotnet test TrashTenor.Tests -c Release
+
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=build /app .

@@ -9,6 +9,7 @@ public class Schedule(HouseholdDb db)
     {
         if (items.Count == 0) return 0;
         var first = items.Min(i => i.Date);
+        var away = await db.Absences.Where(a => a.End >= today).ToListAsync();
         var last = items.Max(i => i.Date);
         var days = await db.Days.Include(d => d.Bins).Where(d => d.Date >= first && d.Date <= last)
             .ToDictionaryAsync(d => d.Date);
@@ -42,14 +43,18 @@ public class Schedule(HouseholdDb db)
     public async Task Rotate(DateOnly today)
     {
         var people = await db.People.Where(p => p.Active).OrderBy(p => p.Id).Select(p => p.Id).ToListAsync();
+        var away = await db.Absences.Where(a => a.End >= today).ToListAsync();
         var last = await db.Days.Where(d => d.Date < today && d.PersonId != null)
             .OrderByDescending(d => d.Date).Select(d => d.PersonId).FirstOrDefaultAsync();
         var days = await db.Days.Include(d => d.Bins).Where(d => d.Date >= today).OrderBy(d => d.Date).ToListAsync();
         foreach (var day in days)
         {
-            if (day.Bins.All(b => !b.Done) && (day.Date > today || day.PersonId == null))
+            var available = people.Where(id => !away.Any(a => a.PersonId == id && a.Start <= day.Date && a.End >= day.Date)).ToList();
+            if (day.Bins.All(b => !b.Done) &&
+                ((!day.Pinned && day.Date > today) || !available.Contains(day.PersonId ?? 0)))
             {
-                day.PersonId = people.Count == 0 ? null : people.FirstOrDefault(id => id > (last ?? 0), people[0]);
+                day.Pinned = false;
+                day.PersonId = available.Count == 0 ? null : available.FirstOrDefault(id => id > (last ?? 0), available[0]);
             }
             if (day.PersonId.HasValue) last = day.PersonId;
         }

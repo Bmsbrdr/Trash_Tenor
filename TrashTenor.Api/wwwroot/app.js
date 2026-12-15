@@ -11,6 +11,9 @@ const colors = new Map([
   ["grau", "#71817b"], ["grün", "#558358"], ["orange", "#ca692d"],
   ["rot", "#b74742"], ["schwarz", "#252a28"], ["weiß", "#fffefa"]
 ]);
+let currentDays = [], lastChat;
+const identity = byId("identity");
+identity.onchange = () => localStorage.setItem("trash-tenor-author",identity.value);
 let authenticated = false;
 let dashboardRevision = 0;
 let dashboardLoad;
@@ -112,7 +115,7 @@ function renderBin(bin) {
     ++pendingBinUpdates;
     ++dashboardRevision;
     try {
-      await api("/bins/" + bin.id, "PUT", { done: !bin.done });
+      await api("/bins/" + bin.id, "PUT", { done: !bin.done, personId: Number(identity.value) || null });
     } finally {
       --pendingBinUpdates;
       ++dashboardRevision;
@@ -139,10 +142,17 @@ function renderDay(day, tomorrow) {
   const bins = node("ul", null, "bin-list");
   bins.append(...day.bins.map(renderBin));
   card.append(head, bins);
+  if (day.bins.some(b => !b.done)) card.append(action("Dienst & Leerungen", "secondary", () => manage(day)));
   return card;
 }
 
 function renderDashboard(dashboard) {
+  currentDays = dashboard.days;
+  if (lastChat != null && dashboard.lastMessageId > lastChat) {
+    byId("chat-alert").hidden = false;
+    byId("chat-alert").textContent = "Neue Nachricht im Terminchat.";
+  }
+  lastChat = dashboard.lastMessageId;
   const signature = JSON.stringify(dashboard);
   if (signature === dashboardSignature) return;
   const container = byId("days");
@@ -223,7 +233,16 @@ function renderPeople(people) {
 }
 
 async function loadPeople() {
-  renderPeople(await api("/people"));
+  const people = await api("/people");
+  renderPeople(people);
+  const options = () => people.map(p => new Option(p.name,p.id));
+  identity.replaceChildren(new Option("Ohne Kürzel",""),...options());
+  if (people.some(p => String(p.id) === storedAuthor())) identity.value = storedAuthor();
+  byId("away-person").replaceChildren(...options());
+  const away = await api("/absences");
+  byId("away-list").replaceChildren(...away.map(a => action(
+    (people.find(p => p.id === a.personId)?.name ?? "Inaktiv") + " · " + a.start + " – " + a.end + " entfernen",
+    "secondary", async () => {await api("/absences/"+a.id,"DELETE"); await loadPeople();})));
 }
 
 async function loadSettings() {
@@ -239,6 +258,7 @@ function selectedView() {
 function showLogin() {
   authenticated = false;
   if (chat.open) chat.close();
+  if (byId("plan").open) byId("plan").close();
   for (const id of ["navigation", "termine", "verwaltung"]) byId(id).hidden = true;
   byId("login").hidden = false;
   byId("key").focus();
@@ -258,7 +278,7 @@ function showView() {
 
 async function navigate(dashboardAlreadyLoaded = false) {
   if (showView() === "verwaltung") await Promise.all([loadPeople(), loadSettings()]);
-  else if (!dashboardAlreadyLoaded) await loadDashboard();
+  else await Promise.all([loadPeople(), dashboardAlreadyLoaded ? null : loadDashboard()]);
 }
 
 function storedAuthor() {
@@ -270,6 +290,7 @@ function storedAuthor() {
 }
 
 function saveAuthor() {
+  identity.value = author.value;
   try {
     localStorage.setItem("trash-tenor-author", author.value);
   } catch {
@@ -322,6 +343,7 @@ async function updateChat(date) {
 async function openChat(date) {
   const people = await api("/people");
   if (!authenticated || selectedView() !== "termine" || chat.open) return;
+  byId("chat-alert").hidden = true;
   chatDate = date;
   chatLoadFailed = false;
   lastMessageList = undefined;
@@ -415,6 +437,7 @@ loginForm.addEventListener("submit", event => {
 window.addEventListener("hashchange", () => {
   if (!authenticated) return;
   if (chat.open) chat.close();
+  if (byId("plan").open) byId("plan").close();
   notice();
   void navigate().catch(error => notice(error.message, true));
 });
@@ -449,3 +472,119 @@ async function initialize() {
 
 byId("retry").addEventListener("click", () => void initialize());
 void initialize();
+const plan = byId("plan");
+function panel(title) {
+  byId("plan-title").textContent = title;
+  byId("plan-error").textContent = "";
+  const body = byId("plan-body");
+  body.replaceChildren();
+  if (!plan.open) plan.showModal();
+  return body;
+}
+
+function control(label, input) {
+  const wrapper = node("label",label);
+  wrapper.append(input);
+  return wrapper;
+}
+
+function submitPlan(label, work) {
+  const button = node("button",label,"primary");
+  button.onclick = () => run(button,async () => {
+    await work();
+    plan.close();
+    dashboardRevision++;
+    await loadDashboard();
+  }, message => byId("plan-error").textContent = message || "");
+  return button;
+}
+
+function editEntry(bin) {
+  const body = panel(bin ? "Leerung ändern" : "Neue Leerung");
+  const date = node("input"), type = node("input"), color = node("input");
+  date.type = "date";
+  date.value = bin?.date ?? "";
+  type.value = bin?.type ?? "";
+  color.value = bin?.color ?? "";
+  body.append(control("Abholtag",date),control("Tonnenart",type),control("Farbe (optional)",color),
+    submitPlan("Speichern", () => api(bin ? "/entries/"+bin.id : "/entries",bin ? "PUT" : "POST",
+      {date:date.value,type:type.value,color:color.value || null})));
+  if (bin) body.append(submitPlan("Leerung löschen", async () => {
+    if (!confirm("Leerung wirklich löschen?")) throw new Error("Löschen abgebrochen.");
+    await api("/entries/"+bin.id,"DELETE");
+  }));
+}
+byId("new-entry").onclick = () => editEntry();
+
+async function manage(day) {
+  const people = await api("/people");
+  const body = panel(displayDate(day.date));
+  if (day.bins.every(b => !b.done)) {
+    const choices = node("select");
+    for (const p of people) choices.add(new Option("Übernahme durch "+p.name,p.id));
+    if (identity.value) choices.value = identity.value;
+    for (const d of currentDays.filter(d => d.date !== day.date && d.person && d.person !== day.person && d.bins.every(b => !b.done)))
+      choices.add(new Option("Tausch mit "+d.person+" · "+d.date,d.date));
+    if (choices.length) body.append(control("Dienst ändern",choices),submitPlan("Dienst bestätigen",() =>
+      api("/days/"+day.date+"/assignment","PUT",choices.value.includes("-") ? {swap:choices.value} : {personId:Number(choices.value)})));
+  }
+  for (const bin of day.bins.filter(b => !b.done))
+    body.append(action(binLabel(bin)+" bearbeiten","secondary",() => editEntry({...bin,date:day.date})));
+}
+
+byId("history").onclick = e => run(e.currentTarget,async () => {
+  const rows = await api("/history");
+  const body = panel("Zuletzt erledigt");
+  if (!rows.length) body.append(node("p","Noch keine Leerung bestätigt."));
+  for (const b of rows) body.append(node("p",b.date+" · "+binLabel(b)+" · "+(b.doneBy || "Ohne Kürzel")+
+    (b.doneAt ? " · "+timeLabel.format(new Date(b.doneAt.replace(/Z?$/,"Z"))) : "")));
+});
+
+bindForm("absence",async (data,form) => {
+  await api("/absences","POST",{personId:Number(byId("away-person").value),start:data.get("start"),end:data.get("end")});
+  form.reset();
+  await loadPeople();
+});
+
+bindForm("lookup",async data => {
+  const area = byId("matches");
+  area.replaceChildren(node("p","Orte werden gesucht …"));
+  const q = data.get("q").trim();
+  const {towns,unavailable} = await api("/navi/towns?q="+encodeURIComponent(q)).catch(e => {area.replaceChildren(); throw e;});
+  area.replaceChildren();
+  if (unavailable) area.append(node("small",unavailable+" Regionen gerade nicht erreichbar."));
+  if (!towns.length) return area.append(node("p","Kein Treffer. Versuche den Stadtnamen oder importiere eine Kalenderdatei."));
+  function step(label,items,describe,next) {
+    const select = node("select");
+    items.forEach((v,i) => select.add(new Option(describe(v),i)));
+    if (!items.length) return [node("p","Keine Auswahl verfügbar.")];
+    const more = node("div",null,"stack");
+    const go = action("Weiter","secondary",async () => {
+      more.replaceChildren();
+      select.disabled = true;
+      try { await next(items[select.value],more); } finally { select.disabled = false; }
+    });
+    select.onchange = () => more.replaceChildren();
+    return [control(label,select),go,more];
+  }
+  area.append(...step("Ort",towns,t => t.name+" ("+t.region+")",async (town,box) => {
+    const base = "/navi/"+town.region;
+    async function preview(id,house,target) {
+      const dates = await api(base+"/dates/"+id+"?house="+house);
+      if (!dates.length) return target.append(node("p","Keine zukünftigen Termine verfügbar."));
+      const list = node("ol");
+      dates.forEach(d => list.append(node("li",d.date+" · "+d.type)));
+      target.append(list,action(dates.length+" Leerungen importieren","primary",async () => {
+        const result = await api("/navi/import","POST",dates);
+        target.replaceChildren(node("p",result.added+" neue Leerungen übernommen."));
+      }));
+    }
+    const streets = await api(base+"/streets/"+town.id);
+    if (!streets.length) return box.append(node("p","Keine Straßen gefunden."));
+    box.append(...step("Straße",streets,s => s.name+(s.ortsteilName && s.ortsteilName !== "default" ? " · "+s.ortsteilName : ""),async (street,sub) => {
+      const houses = await api(base+"/houses/"+street.id);
+      if (!houses.length) return preview(street.id,false,sub);
+      sub.append(...step("Hausnummer",houses,h => h.nr+" "+(h.plz || ""),(h,target) => preview(h.id,true,target)));
+    }));
+  }));
+});
