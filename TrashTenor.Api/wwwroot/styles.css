@@ -87,3 +87,112 @@ dialog::backdrop { background: #152b24a3; }
   nav a { padding-inline: .35rem; }
   .top-inner { gap: .35rem; }
 }
+
+/* Gemeinsame Oberfläche für Web und Android */
+:root {
+  --paper:#f3f6f1; --white:#fff; --ink:#103e39; --green:#08755d;
+  --muted:#526963; --line:#dae6df; --gold:#ffd978;
+  --shadow:0 10px 30px -20px #0e493b40;
+}
+body {min-height:100vh;background:radial-gradient(ellipse at 82% 0,#e1f3eb,transparent 42rem),var(--paper)}
+.shell {max-width:60rem}
+.top {box-shadow:0 4px 16px #10433812}
+.brand {font-size:1.2rem;letter-spacing:-.04em}
+.brand-icon rect {fill:var(--gold)}
+nav {background:#092f2b;border-radius:22px;padding:4px}
+nav a {font-weight:600;font-size:.93rem;border-radius:20px;padding:.45rem 1rem}
+nav a[aria-current="page"] {background:#ccf6d8;color:var(--ink)}
+main {padding-block:clamp(1.4rem,4vw,3rem)}
+h1 {font-size:clamp(1.95rem,5vw,3rem);letter-spacing:-.05em}
+.eyebrow {color:#217359;letter-spacing:.105em;font-size:.73rem}
+.heading {margin-bottom:1.35rem}
+.primary,.secondary,input,select,textarea {border-radius:.8rem;min-height:44px}
+.primary,.secondary {transition:background .15s,box-shadow .15s;font-size:.92rem}
+.primary {box-shadow:0 4px 9px #0a6b5420}
+.secondary {border-color:#cddcd5;background:#ffffffdb}
+.secondary:hover:enabled {background:#e2f5eb}
+input,select,textarea {border-color:#b7cec3;background:#fbfdfc;font-size:1rem}
+.card,dialog,.welcome,.highlight {border-radius:1.4rem;box-shadow:var(--shadow)}
+.welcome,.highlight {position:relative;overflow:hidden;background:#d3f1fa}
+.scene {background:url("/street.svg") center bottom / cover no-repeat}
+.welcome {display:grid;grid-template-columns:1.1fr 1fr;background:white;margin:clamp(1rem,7vh,5rem) auto 0;max-width:56rem;box-shadow:0 20px 70px -32px #12534655}
+.welcome .scene {background-color:#d3f1fa;background-size:108% auto}
+.login-card {width:100%;padding:clamp(1.5rem,4vw,3rem);gap:.65rem}
+.login-card h1 {font-size:clamp(2rem,4vw,2.7rem);margin:0}
+.login-card p:not(.eyebrow) {color:var(--muted);max-width:35ch}
+.login-card label {margin-top:1rem}
+.login-card input,.login-card button {min-height:3.2rem;width:100%}
+.login-card button {margin-top:.4rem;font-size:1rem}
+.login-card button span {margin-left:.5rem}
+.highlight {min-height:13rem;display:flex;align-items:center;margin-bottom:1.2rem;padding:0}
+.highlight .scene {position:absolute;inset:0 0 0 auto;width:48%;background-size:92% auto;background-position:right bottom;mask-image:linear-gradient(to right,transparent,#000 22%)}
+.summary {position:relative;padding:1.8rem;width:57%;overflow-wrap:anywhere}
+.summary h2 {letter-spacing:-.045em}
+.summary ul {list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.85rem}
+.summary li {font-size:.94rem;font-weight:600}
+.summary li+li {margin:0}
+.summary li+li:before {content:"•";margin-right:.45rem}
+#next-link {display:inline-block;margin-top:1rem;font-weight:700}
+.tools {justify-content:space-between;margin-block:1.2rem}
+.tools select {width:auto;max-width:12rem}
+.day-head {display:grid;grid-template-columns:auto 1fr auto}
+.day-title {min-width:0}
+.day-title h2 {font-size:1.14rem}
+.stamp {display:grid;place-items:center;min-width:3.65rem;line-height:1.1;border-radius:1rem;background:#d9f4e6;padding:.55rem;color:#12654f}
+.stamp strong {font-size:1.4rem}
+.stamp span {font-weight:750;text-transform:uppercase;font-size:.7rem;letter-spacing:.07em;margin-top:.15rem}
+.day-actions {display:flex;gap:.5rem;flex-wrap:wrap}
+.day-actions button {color:#216652;background:#f1f8f4;border:none;font-size:.85rem}
+.days .card {padding:1.2rem 1.4rem}
+.days article:first-child {border-color:#97cbb7}
+.bin {padding-top:1rem}
+.bin-info {gap:.9rem}
+.bin-info small {display:block}
+.bin strong {font-size:1.06rem}
+.dot {position:relative;width:2.7rem;height:2.7rem;background:color-mix(in srgb,var(--bin-color,#52756b) 14%,white);border:none;border-radius:14px;color:var(--bin-color,#52756b)}
+.dot:before,.dot:after {content:"";position:absolute;background:currentColor;box-shadow:inset 0 0 0 1px #163f4330}
+.dot:before {inset:15px 13px 10px;border-radius:1px 1px 4px 4px;background:linear-gradient(90deg,currentColor 30%,#fff5 30% 40%,currentColor 40% 60%,#fff5 60% 70%,currentColor 70%),currentColor}
+.dot:after {inset:10px 11px auto;height:4px;border-radius:3px;box-shadow:0 -4px 0 -1px currentColor,inset 0 0 0 1px #163f4330}
+.status {color:#96520f;font-weight:650;font-size:.8rem}
+.done .status {color:var(--green)}
+.done .bin-info strong {color:var(--muted)}
+.settings-grid .card h2 {display:flex;align-items:center;gap:.65rem;margin-bottom:.75rem}
+.settings-grid .card h2:before {content:"";width:.44rem;height:1.22rem;background:#30ab88;border-radius:1rem;flex:none}
+.settings-grid .card:nth-child(even) h2:before {background:#f7bb41}
+.settings-grid .card:nth-child(3n) h2:before {background:#649fda}
+.settings-grid small {color:var(--muted)}
+.stack:empty {display:none}
+dialog {box-shadow:0 24px 80px #092f2b45}
+dialog::backdrop {backdrop-filter:blur(4px)}
+.message-item {padding:.8rem 1rem;border-radius:.2rem 1rem 1rem;background:#e6f6ec}
+@media(max-width:44rem){
+  .welcome {grid-template-columns:1fr;max-width:26rem;margin-top:1rem}
+  .welcome .scene {height:clamp(9rem,47vw,13rem);background-size:cover}
+  .top-inner {min-height:4rem;gap:.3rem}
+  .brand {font-size:1rem;gap:.4rem}
+  nav a {padding:.5rem .65rem;font-size:.85rem}
+  .highlight {min-height:0;padding-bottom:8.5rem}
+  .highlight .scene {width:16rem;height:8.5rem;top:auto}
+  .summary {width:100%;padding:1.2rem 1.2rem .3rem}
+  .summary ul {margin-top:.5rem}
+  .day-head {grid-template-columns:auto 1fr}
+  .day-actions {grid-column:1/-1}
+  .day-actions button {flex:auto;padding:.45rem .6rem}
+  .days .card {padding:1rem}
+  .tools {gap:.6rem}
+  .tools label {flex:1;justify-content:space-between}
+  .tools button {flex:auto}
+  .heading {align-items:center}
+  #refresh {font-size:0;width:44px;padding:0}
+  #refresh:before {content:"↻";font-size:1.5rem}
+  .bin-info {flex:1 1 10rem;gap:.6rem}
+  .bin strong {font-size:1rem}
+  .bin.long .bin-info {flex-basis:100%}
+  .bin.long button {width:100%}
+  .bin button {flex:0 1 auto;padding-inline:.6rem}
+}
+@media(max-width:24rem){
+  .top-inner {flex-wrap:wrap;padding-block:.5rem}
+  .brand-icon {width:26px}
+  nav a {padding-inline:.45rem}
+}

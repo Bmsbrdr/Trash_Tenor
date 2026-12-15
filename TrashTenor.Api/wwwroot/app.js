@@ -97,11 +97,12 @@ function displayDate(date) {
 }
 
 function binLabel(bin) {
-  return bin.type + " (" + (bin.color || "Farbe unbekannt") + ")";
+  return bin.color ? bin.type + " (" + bin.color + ")" : bin.type;
 }
 
 function renderBin(bin) {
-  const row = node("li", null, "bin");
+  const row = node("li", null, bin.done ? "bin done" : "bin");
+  if (bin.type.length > 16) row.classList.add("long");
   const info = node("div", null, "bin-info");
   const dot = node("span", null, "dot");
   const color = colors.get(bin.color?.toLowerCase());
@@ -111,7 +112,7 @@ function renderBin(bin) {
   if (bin.isExample) description.append(node("small", "Beispieltermin"));
   description.append(node("strong", binLabel(bin)), node("div", bin.done ? "Erledigt" : "Offen", "status"));
   info.append(dot, description);
-  const toggle = action(bin.done ? "Zurücksetzen" : "Als erledigt markieren", bin.done ? "secondary" : "primary", async () => {
+  const toggle = action(bin.done ? "Zurücksetzen" : "✓ Bestätigen", bin.done ? "secondary" : "primary", async () => {
     ++pendingBinUpdates;
     ++dashboardRevision;
     try {
@@ -132,17 +133,22 @@ function renderDay(day, tomorrow) {
   const card = node("article", null, "card");
   card.dataset.date = day.date;
   const head = node("div", null, "day-head");
-  const title = node("div");
-  if (day.date === tomorrow) title.append(node("p", "Morgen", "eyebrow"));
-  title.append(node("h2", displayDate(day.date)), node("p", day.person ? "Zuständig: " + day.person : "Noch nicht zugeteilt", "assignee"));
+  const title = node("div", null, "day-title");
+  const stamp = node("time", null, "stamp");
+  stamp.dateTime = day.date;
+  const month = new Date(day.date).toLocaleDateString("de-DE",{month:"short", timeZone:"UTC"});
+  stamp.append(node("strong",day.date.slice(-2)),node("span",month));
+  title.append(node("h2", day.date === tomorrow ? "Morgen" : displayDate(day.date)), node("p", day.person ? "Zuständig: " + day.person : "Noch nicht zugeteilt", "assignee"));
   const open = action("Terminchat", "secondary", () => openChat(day.date));
   open.dataset.dashboardControl = "chat-" + day.date;
   open.setAttribute("aria-label", "Terminchat für " + displayDate(day.date));
-  head.append(title, open);
+  const actions = node("div",null,"day-actions");
+  actions.append(open);
+  head.append(stamp, title, actions);
   const bins = node("ul", null, "bin-list");
   bins.append(...day.bins.map(renderBin));
   card.append(head, bins);
-  if (day.bins.some(b => !b.done)) card.append(action("Dienst & Leerungen", "secondary", () => manage(day)));
+  if (day.bins.some(b => !b.done)) actions.append(action("Dienst & Leerungen", "secondary", () => manage(day)));
   return card;
 }
 
@@ -166,14 +172,26 @@ function renderDashboard(dashboard) {
   const anchorTop = anchor?.getBoundingClientRect().top;
   const tomorrow = dashboard.days.find(day => day.date === dashboard.tomorrow);
   const pending = tomorrow?.bins.filter(bin => !bin.done) ?? [];
-  byId("tomorrow").hidden = pending.length === 0;
-  byId("reminders").replaceChildren(...pending.map(bin => {
-    const label = binLabel(bin) + (bin.isExample ? " [Beispiel]" : "");
-    return node("li", tomorrow.person ? tomorrow.person + " muss heute diese Tonne herausstellen: " + label + "." :
-      "Heute herausstellen: " + label + ". Es ist noch kein Kürzel zugeteilt.");
-  }));
+  byId("today-label").textContent = displayDate(dashboard.today);
+  const next = pending.length ? tomorrow : dashboard.days.find(d => d.bins.some(b => !b.done));
+  const empty = dashboard.days.length === 0;
+  byId("tomorrow").hidden = false;
+  byId("next-label").textContent = pending.length ? "Morgen ist Abholung" :
+    next ? "Nächste Abholung · " + displayDate(next.date) : "Euer Kalender";
+  byId("tomorrow-title").textContent = pending.length ?
+    (next.person ? next.person + ", heute rausstellen!" : "Heute rausstellen!") :
+    next ? (next.person ? next.person + " ist dran" : "Dienst noch offen") :
+    empty ? "Los geht’s!" : "Alles erledigt!";
+  byId("next-link").hidden = !empty;
+  const reminders = byId("reminders");
+  reminders.replaceChildren();
+  if (next) {
+    for (const bin of next.bins.filter(b => !b.done))
+      reminders.append(node("li",binLabel(bin) + (bin.isExample ? " · Beispiel" : "")));
+    if (pending.length && !next.person) reminders.append(node("li","Noch nicht zugeteilt"));
+  } else reminders.append(node("li",empty ? "Legt eure Kürzel an und importiert den Abfallkalender." : "Alle geplanten Tonnen stehen draußen."));
   const children = dashboard.days.map(day => renderDay(day, dashboard.tomorrow));
-  if (!children.length) children.push(node("p", "Keine anstehenden Leerungstermine. In der Verwaltung kannst du einen Kalender importieren.", "card empty"));
+
   container.replaceChildren(...children);
   dashboardSignature = signature;
   if (focusedControl) {

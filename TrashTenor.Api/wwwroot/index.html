@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#19372f">
+  <meta name="theme-color" content="#103e39">
   <title>Trash Tenor · Abfallkalender</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
@@ -14,7 +14,7 @@
       <a class="brand" href="/">
         <svg class="brand-icon" width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true">
           <rect width="32" height="32" rx="8" fill="#e2bb64"/>
-          <path d="M8 11h16m-11 0V8h6v3m-9 0 1 13h10l1-13m-8 4v5m4-5v5" stroke="#19372f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M8 11h16m-11 0V8h6v3m-9 0 1 13h10l1-13m-8 4v5m4-5v5" stroke="#103e39" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         Trash Tenor
       </a>
@@ -28,26 +28,35 @@
     <div id="notice" class="notice" role="status" hidden></div>
     <button id="retry" class="secondary" hidden>Erneut versuchen</button>
     <section id="login" hidden aria-labelledby="login-title">
-      <form class="card login-card">
-        <h1 id="login-title">Abfallkalender öffnen</h1>
+      <div class="welcome">
+        <div class="scene" aria-hidden="true"></div>
+        <form class="login-card">
+        <p class="eyebrow">Trash Tenor</p>
+        <h1 id="login-title">Wer ist dran?</h1>
+        <p>Öffne euren gemeinsamen Abfallkalender und sieh nach, wer die Tonnen rausbringt.</p>
         <label for="key">Zugangsschlüssel</label>
         <input id="key" name="key" type="password" autocomplete="current-password" required>
-        <button class="primary">Öffnen</button>
+        <button class="primary">Kalender öffnen <span aria-hidden="true">→</span></button>
       </form>
+      </div>
     </section>
     <section id="termine" hidden aria-labelledby="dashboard-title">
       <div class="heading">
-        <div><p class="eyebrow">Abfallkalender</p><h1 id="dashboard-title">Leerungstermine</h1></div>
-        <button id="refresh" class="secondary">Aktualisieren</button>
+        <div><p class="eyebrow" id="today-label">Abfallkalender</p><h1 id="dashboard-title">Eure Abholungen</h1></div>
+        <button id="refresh" class="secondary" aria-label="Termine aktualisieren">Aktualisieren</button>
       </div>
       <section id="tomorrow" class="highlight" aria-labelledby="tomorrow-title" hidden>
-        <p class="eyebrow">Morgen ist Abholung</p>
+        <div class="scene" aria-hidden="true"></div>
+        <div class="summary">
+        <p class="eyebrow" id="next-label">Morgen ist Abholung</p>
         <h2 id="tomorrow-title">Heute rausstellen</h2>
         <ul id="reminders"></ul>
+        <a id="next-link" href="#verwaltung">Kalender einrichten →</a>
+        </div>
       </section>
       <div class="tools">
         <label>Mein Kürzel <select id="identity"><option value="">Ohne Kürzel</option></select></label>
-        <button id="new-entry" class="secondary">+ Leerung</button>
+        <button id="new-entry" class="secondary">+ Leerung hinzufügen</button>
       </div>
       <p id="chat-alert" role="status" hidden></p>
       <div id="days" class="days" aria-busy="true"></div>
@@ -85,7 +94,7 @@
           <ul id="people-list" class="people-list"></ul>
         </section>
         <section class="card">
-          <h2>Adresse</h2>
+          <h2>Adresse für Testkalender</h2>
           <form id="settings-form" class="stack">
             <div class="field"><label for="address">Straße und Hausnummer</label><input id="address" name="address" autocomplete="street-address" required maxlength="250"></div>
             <div class="field postal"><label for="postal">Postleitzahl</label><input id="postal" name="postalCode" autocomplete="postal-code" inputmode="numeric" required pattern="[0-9]{5}" maxlength="5" title="Fünfstellige Postleitzahl"></div>
