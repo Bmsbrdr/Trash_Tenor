@@ -42,6 +42,8 @@ builder.Services.AddHttpClient<Abfallnavi>(c => {
     c.MaxResponseContentBufferSize = 8000000;
 }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<Schedule>();
+builder.Services.AddSingleton<Retention>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<Retention>());
 builder.Services.AddSingleton<IWasteCalendarProvider, MockWasteCalendarProvider>();
 builder.Services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = 4 * 1024 * 1024);
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
@@ -66,6 +68,8 @@ builder.Services.AddRateLimiter(o =>
 var app = builder.Build();
 using (var scope = app.Services.CreateScope())
     await scope.ServiceProvider.GetRequiredService<HouseholdDb>().Database.MigrateAsync();
+var retention = app.Services.GetRequiredService<Retention>();
+await retention.EnsureCurrent(CancellationToken.None);
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseRateLimiter();
@@ -103,11 +107,11 @@ app.MapPost("/api/session", async (KeyRequest input, HttpContext ctx) =>
 var api = app.MapGroup("/api");
 api.AddEndpointFilter(async (context, next) =>
 {
+    await retention.EnsureCurrent(context.HttpContext.RequestAborted);
     if (HttpMethods.IsGet(context.HttpContext.Request.Method)) return await next(context);
     var db = context.HttpContext.RequestServices.GetRequiredService<HouseholdDb>();
     await using var tx = await db.Database.BeginTransactionAsync();
-    // Serialize household edits across server processes before reading the rotation state.
-    if (db.Database.IsNpgsql()) await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(84157314)");
+    await db.LockHousehold(context.HttpContext.RequestAborted);
     var result = await next(context);
     await tx.CommitAsync();
     return result;
@@ -160,7 +164,7 @@ api.MapPut("/settings", async (SettingsDto input, HouseholdDb db) =>
 api.MapPost("/provider/refresh", async (HouseholdDb db, IWasteCalendarProvider provider, Schedule schedule, TimeProvider clock) =>
 {
     var settings = await db.Settings.FindAsync(1);
-    if (settings == null) return Error("Bitte zuerst Adresse und PLZ speichern.");
+    if (string.IsNullOrWhiteSpace(settings?.Address)) return Error("Bitte zuerst Adresse und PLZ speichern.");
     var today = HouseholdClock.Today(clock.GetUtcNow());
     return Results.Ok(new ImportResult(await schedule.Import(provider.Fetch(settings.Address,settings.PostalCode,today),today,provider is MockWasteCalendarProvider)));
 });

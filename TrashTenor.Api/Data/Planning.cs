@@ -68,14 +68,9 @@ public static class Planning
             var name = await db.People.Where(p => p.Active && p.Id == input.PersonId).Select(p => p.Name).SingleOrDefaultAsync();
             if (input.Done && input.PersonId != null && name == null) return Error("Kürzel nicht mehr aktiv.");
             bin.Done = input.Done;
-            bin.DoneAt = input.Done ? clock.GetUtcNow().UtcDateTime : null;
-            bin.DoneBy = input.Done ? name : null;
             await db.SaveChangesAsync();
             return Results.NoContent();
         });
-        api.MapGet("/history", (HouseholdDb db) => db.Bins.Where(b => b.Done)
-            .OrderByDescending(b => b.DoneAt != null).ThenByDescending(b => b.DoneAt).ThenByDescending(b => b.Date)
-            .Take(100).ToListAsync());
         api.MapPost("/entries", async (Entry input, HouseholdDb db, Schedule schedule, TimeProvider clock) =>
             await Change(null, input, db, schedule, Today(clock)));
         api.MapPut("/entries/{id:int}", async (int id, Entry input, HouseholdDb db, Schedule schedule, TimeProvider clock) =>

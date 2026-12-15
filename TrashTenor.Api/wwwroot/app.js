@@ -532,14 +532,6 @@ async function manage(day) {
     body.append(action(binLabel(bin)+" bearbeiten","secondary",() => editEntry({...bin,date:day.date})));
 }
 
-byId("history").onclick = e => run(e.currentTarget,async () => {
-  const rows = await api("/history");
-  const body = panel("Zuletzt erledigt");
-  if (!rows.length) body.append(node("p","Noch keine Leerung bestätigt."));
-  for (const b of rows) body.append(node("p",b.date+" · "+binLabel(b)+" · "+(b.doneBy || "Ohne Kürzel")+
-    (b.doneAt ? " · "+timeLabel.format(new Date(b.doneAt.replace(/Z?$/,"Z"))) : "")));
-});
-
 bindForm("absence",async (data,form) => {
   await api("/absences","POST",{personId:Number(byId("away-person").value),start:data.get("start"),end:data.get("end")});
   form.reset();

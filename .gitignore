@@ -6,6 +6,11 @@ obj/
 *.db
 *.db-*
 .env
+.env.*
+!.env.example
+*.dump
+*.sqlite
+*.sqlite3
 *.keystore
 *.jks
 artifacts/

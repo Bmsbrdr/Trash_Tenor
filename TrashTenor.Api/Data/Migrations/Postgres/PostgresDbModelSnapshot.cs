@@ -80,12 +80,6 @@ namespace TrashTenor.Api.Data.Migrations.Postgres
                     b.Property<bool>("Done")
                         .HasColumnType("boolean");
 
-                    b.Property<DateTime?>("DoneAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<string>("DoneBy")
-                        .HasColumnType("text");
-
                     b.Property<bool>("IsExample")
                         .HasColumnType("boolean");
 
@@ -141,6 +135,9 @@ namespace TrashTenor.Api.Data.Migrations.Postgres
                     b.Property<string>("Address")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int?>("LastPersonId")
+                        .HasColumnType("integer");
 
                     b.Property<string>("PostalCode")
                         .IsRequired()

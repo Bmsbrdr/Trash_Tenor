@@ -33,8 +33,6 @@ public class Bin
     public DateOnly Date { get; set; }
     public required string Type { get; set; }
     public string? Color { get; set; }
-    public string? DoneBy { get; set; }
-    public DateTime? DoneAt { get; set; }
     public bool Done { get; set; }
     public bool IsExample { get; set; }
 }
@@ -51,6 +49,7 @@ public class DayMessage
 public class HouseholdSettings
 {
     public int Id { get; set; }
+    public int? LastPersonId { get; set; }
     public string Address { get; set; } = "";
     public string PostalCode { get; set; } = "";
 }
@@ -64,6 +63,12 @@ public abstract class HouseholdDb(DbContextOptions options) : DbContext(options)
     public DbSet<Bin> Bins => Set<Bin>();
     public DbSet<DayMessage> Messages => Set<DayMessage>();
     public DbSet<HouseholdSettings> Settings => Set<HouseholdSettings>();
+
+    // Serialize writes and cleanup across PostgreSQL instances. SQLite takes a write lock at transaction start.
+    public async Task LockHousehold(CancellationToken token = default)
+    {
+        if (Database.IsNpgsql()) await Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(84157314)", token);
+    }
 
     protected override void OnModelCreating(ModelBuilder model)
     {

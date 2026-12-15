@@ -78,7 +78,7 @@ public class HouseholdApiTests
             Assert.Equal(new[]{"B","B"},await Roster());
             Assert.Equal(HttpStatusCode.BadRequest,(await browser.PutAsJsonAsync("/api/days/2026-12-09/assignment",new {personId=author.Id})).StatusCode);
             (await browser.PutAsJsonAsync($"/api/bins/{bin.Id}",new DoneRequest(true,author.Id))).EnsureSuccessStatusCode();
-            Assert.Equal("A",(await android.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/history"))[0].GetProperty("doneBy").GetString());
+            Assert.Equal(HttpStatusCode.NotFound,(await android.GetAsync("/api/history")).StatusCode);
         }
         finally { directory.Delete(recursive:true); }
     }

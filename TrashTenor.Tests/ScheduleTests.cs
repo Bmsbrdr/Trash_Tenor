@@ -45,6 +45,45 @@ public class ScheduleTests
     }
 
     [Fact]
+    public async Task CleanupAfterSleepKeepsTodayAndRotationWithoutKeepingHistory()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = new SqliteDb(new DbContextOptionsBuilder<SqliteDb>().UseSqlite(connection).Options);
+        await db.Database.MigrateAsync();
+        var today = TrashTenor.Shared.HouseholdClock.Today(new DateTimeOffset(2026,6,1,22,0,0,TimeSpan.Zero));
+        Assert.Equal(new DateOnly(2026,6,2),today);
+        var old = today.AddDays(-4);
+        db.People.AddRange(new Person{Name="A"},new Person{Name="B"});
+        db.Settings.Add(new HouseholdSettings {Id=1, Address="Testweg 1", PostalCode="12345"});
+        await db.SaveChangesAsync();
+        var schedule = new Schedule(db);
+        await schedule.Import([new(old,"Bio",null),new(today,"Papier",null)],old);
+        foreach (var date in new[]{old,today})
+        {
+            db.Messages.Add(new DayMessage {Date=date,Author="A",Text="Test",CreatedAt=DateTime.UtcNow});
+            db.Absences.Add(new Absence {PersonId=1,Start=date,End=date});
+            (await db.Bins.SingleAsync(b => b.Date == date)).Done = true;
+        }
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await Retention.Purge(db,today);
+        await Retention.Purge(db,today);
+        Assert.Equal(today,(await db.Messages.SingleAsync()).Date);
+        Assert.Equal(today,(await db.Absences.SingleAsync()).End);
+        Assert.True((await db.Bins.SingleAsync()).Done);
+        Assert.Equal(today,(await db.Days.SingleAsync()).Date);
+        Assert.Equal("Testweg 1",(await db.Settings.SingleAsync()).Address);
+        Assert.Equal(1,(await db.Settings.SingleAsync()).LastPersonId);
+        db.ChangeTracker.Clear();
+        await Retention.Purge(db,today.AddDays(1));
+        Assert.Empty(await db.Days.ToListAsync());
+        Assert.Equal(2,(await db.Settings.SingleAsync()).LastPersonId);
+        Assert.Equal(1,await schedule.Import([new(old,"Bio",null),new(today.AddDays(2),"Rest",null)],today.AddDays(1)));
+        Assert.Equal(1,(await db.Days.SingleAsync()).PersonId);
+    }
+
+    [Fact]
     public void RenderConnectionDecodesCredentialsAndSslMode()
     {
         var connection = new Npgsql.NpgsqlConnectionStringBuilder(

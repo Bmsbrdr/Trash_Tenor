@@ -69,12 +69,6 @@ namespace TrashTenor.Api.Data.Migrations.Sqlite
                     b.Property<bool>("Done")
                         .HasColumnType("INTEGER");
 
-                    b.Property<DateTime?>("DoneAt")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("DoneBy")
-                        .HasColumnType("TEXT");
-
                     b.Property<bool>("IsExample")
                         .HasColumnType("INTEGER");
 
@@ -126,6 +120,9 @@ namespace TrashTenor.Api.Data.Migrations.Sqlite
                     b.Property<string>("Address")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("LastPersonId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("PostalCode")
                         .IsRequired()

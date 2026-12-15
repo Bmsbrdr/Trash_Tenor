@@ -7,9 +7,9 @@ public class Schedule(HouseholdDb db)
 {
     public async Task<int> Import(IReadOnlyList<CalendarItem> items, DateOnly today, bool isExample = false)
     {
+        items = items.Where(i => i.Date >= today).ToArray();
         if (items.Count == 0) return 0;
         var first = items.Min(i => i.Date);
-        var away = await db.Absences.Where(a => a.End >= today).ToListAsync();
         var last = items.Max(i => i.Date);
         var days = await db.Days.Include(d => d.Bins).Where(d => d.Date >= first && d.Date <= last)
             .ToDictionaryAsync(d => d.Date);
@@ -46,6 +46,7 @@ public class Schedule(HouseholdDb db)
         var away = await db.Absences.Where(a => a.End >= today).ToListAsync();
         var last = await db.Days.Where(d => d.Date < today && d.PersonId != null)
             .OrderByDescending(d => d.Date).Select(d => d.PersonId).FirstOrDefaultAsync();
+        last ??= await db.Settings.Where(s => s.Id == 1).Select(s => s.LastPersonId).SingleOrDefaultAsync();
         var days = await db.Days.Include(d => d.Bins).Where(d => d.Date >= today).OrderBy(d => d.Date).ToListAsync();
         foreach (var day in days)
         {
