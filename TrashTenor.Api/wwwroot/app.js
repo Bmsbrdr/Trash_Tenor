@@ -69,7 +69,7 @@ function chatStatus(message = "") {
 }
 
 async function api(path, method = "GET", data) {
-  const options = { method, cache: "no-store" };
+  const options = { method, cache: "no-store", keepalive: path === "/push/preferences" };
   if (data instanceof FormData) {
     options.body = data;
   } else if (data !== undefined) {

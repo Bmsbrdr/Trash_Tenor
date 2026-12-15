@@ -24,6 +24,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Push-Einstellungen beim Neuladen prüfen
+        run: node --test TrashTenor.Tests/push.test.cjs
       - name: Tests im SDK-Container
         run: docker build --target tests .
       - name: Image bauen

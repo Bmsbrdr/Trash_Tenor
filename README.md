@@ -76,7 +76,7 @@ Auf Render einen Web Service aus dem Image `bmsbrdr/trash-tenor:latest` oder aus
 
 ## Web Push
 
-Unter **Verwaltung → Benachrichtigungen** auf jedem gewünschten Gerät die Optionen wählen, Push aktivieren, die Betriebssystemfreigabe erteilen und den Test senden. Auf iOS/iPadOS ab 16.4 die HTTPS-Seite über Teilen zum Home-Bildschirm hinzufügen und vom App-Symbol starten. Das funktioniert unabhängig vom nativen Android-Worker. Bei paralleler Nutzung können doppelte Meldungen auftreten.
+Unter **Verwaltung → Benachrichtigungen** auf jedem gewünschten Gerät die Optionen wählen (automatisch gespeichert), Push aktivieren, die Betriebssystemfreigabe erteilen und den Test senden. Auf iOS/iPadOS ab 16.4 die HTTPS-Seite über Teilen zum Home-Bildschirm hinzufügen und vom App-Symbol starten. Unter **Push-Status prüfen** sind Browserberechtigung und Abo-Status sichtbar. Bei fehlendem oder abweichendem Abo **Verbindung reparieren** wählen. Das funktioniert unabhängig vom nativen Android-Worker. Bei paralleler Nutzung können doppelte Meldungen auftreten.
 
 Für offene eigene Dienste sind 18 und 20 Uhr am Vorabend voreingestellt. Bestätigungen gehen standardmäßig an alle abonnierten anderen Kürzel. Chat-Push ist optional und enthält Absender und Abholtag ohne Nachrichtentext. Bestätigungen nennen Kürzel und Tonne. Diese Angaben können auf dem Sperrbildschirm stehen. Abos laufen mit dem Geräteprofil ab. Tagesbezogene Lesestände und Zustellbelege werden mit dem Tag entfernt.
 

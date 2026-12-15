@@ -91,6 +91,20 @@ public class PersonalTests
                 (await a.PostAsJsonAsync("/api/people",new {name})).EnsureSuccessStatusCode();
             foreach (var client in new[]{a,b,tablet})
                 (await client.PutAsJsonAsync("/api/profile",new Selection(client == b ? 2 : 1))).EnsureSuccessStatusCode();
+            const string prefs = "/api/push/preferences";
+            (await a.PutAsJsonAsync(prefs,new PushPreference(1,"early",false))).EnsureSuccessStatusCode();
+            (await a.PutAsJsonAsync(prefs,new PushPreference(1,"chats",true))).EnsureSuccessStatusCode();
+            Assert.Equal(HttpStatusCode.Conflict,(await a.PutAsJsonAsync(prefs,new PushPreference(2,"late",false))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest,(await a.PutAsJsonAsync(prefs,new PushPreference(1,"endpoint",true))).StatusCode);
+            (await a.DeleteAsync("/api/push")).EnsureSuccessStatusCode();
+            var options = await a.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/push");
+            Assert.False(options.GetProperty("early").GetBoolean());
+            Assert.True(options.GetProperty("chats").GetBoolean());
+            Assert.True(options.GetProperty("late").GetBoolean());
+            Assert.False(options.GetProperty("active").GetBoolean());
+            var second = await tablet.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/push");
+            Assert.True(second.GetProperty("early").GetBoolean());
+            Assert.False(second.GetProperty("chats").GetBoolean());
             foreach (var date in new[]{"2026-06-02","2026-06-03"})
             {
                 (await a.PostAsJsonAsync("/api/entries",new {date,type="Papier"})).EnsureSuccessStatusCode();

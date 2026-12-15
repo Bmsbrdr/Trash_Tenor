@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Authentication;
 
 namespace TrashTenor.Api.Data;
 
+public record PushPreference(int PersonId, string Field, bool Enabled);
+
 public static class PushRoutes
 {
     public static void AddNotifications(this IServiceCollection services)
@@ -53,8 +55,27 @@ public static class PushRoutes
         {
             var device = await profile.Current();
             return new { publicKey=config.Enabled ? config.Public : null, active=device?.Endpoint != null,
+                endpointHash=device?.Endpoint is string endpoint
+                    ? Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(endpoint))) : null,
                 early=device?.Early ?? true, late=device?.Late ?? true, confirmations=device?.Confirmations ?? true,
                 chats=device?.Chats ?? false, personId=device?.PersonId };
+        });
+
+        api.MapPut("/push/preferences", async (PushPreference input, Profile profile, HouseholdDb db) =>
+        {
+            var device = await profile.Current();
+            if (device == null || device.PersonId != input.PersonId)
+                return Results.Conflict(new {error="Kürzel geändert. Bitte neu laden."});
+            switch (input.Field)
+            {
+                case "early": device.Early = input.Enabled; break;
+                case "late": device.Late = input.Enabled; break;
+                case "confirmations": device.Confirmations = input.Enabled; break;
+                case "chats": device.Chats = input.Enabled; break;
+                default: return Results.BadRequest(new {error="Unbekannte Einstellung."});
+            }
+            await db.SaveChangesAsync();
+            return Results.NoContent();
         });
 
         api.MapPut("/push",async (PushInput input, Profile profile, HouseholdDb db, PushConfig config) =>

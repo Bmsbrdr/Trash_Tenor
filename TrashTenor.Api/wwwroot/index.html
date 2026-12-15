@@ -86,7 +86,9 @@
             <label><input id="late" type="checkbox"> Falls noch offen um 20 Uhr</label>
             <label><input id="confirmations" type="checkbox"> Andere bestätigen eine Tonne</label>
             <label><input id="chats" type="checkbox"> Neue Chatnachrichten</label>
-            <button class="primary" id="enable-push">Push aktivieren</button>
+            <small id="push-saved" role="status">Änderungen werden automatisch gespeichert.</small>
+            <details><summary>Push-Status prüfen</summary><ul id="push-checks"></ul></details>
+            <button class="primary" id="enable-push" hidden>Push aktivieren</button>
             <button class="secondary" id="test-push" hidden>Test senden</button>
             <button class="secondary" id="disable-push" hidden>Push deaktivieren</button>
           </div>
