@@ -106,6 +106,9 @@ internal sealed partial class HouseholdPage : ContentPage
                 }
             }
         };
+        var receive = new Button { Text = "Test empfangen" };
+        StyleButton(receive, Color.FromArgb("#FBE9B7"), pine);
+        receive.Clicked += async (_, _) => await ReceiveTest(receive);
         var settings = new Button { Text = "Verbindung" };
         var notifications = new Button { Text = "Erinnerungen" };
         StyleButton(settings, mint, pine);
@@ -116,6 +119,11 @@ internal sealed partial class HouseholdPage : ContentPage
             Padding = new Thickness(12, 8), ColumnSpacing = 8,
             ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }
         };
+        buttons.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        buttons.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        buttons.RowSpacing = 4;
+        buttons.Add(receive, 0, 1);
+        Grid.SetColumnSpan(receive, 2);
         buttons.Add(notifications);
         buttons.Add(settings, 1);
         var body = new Grid { RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) } };
@@ -178,8 +186,60 @@ internal sealed partial class HouseholdPage : ContentPage
         await CheckUpdate(false);
     }
 
+    private CancellationTokenSource? activeTest;
+
+    private async Task ReceiveTest(Button button)
+    {
+        if (activeTest is { } running)
+        {
+            running.Cancel();
+            return;
+        }
+        if (saved is not { } target) return;
+        using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        activeTest = stop;
+        button.Text = "Test startet …  ·  Abbrechen";
+        try
+        {
+            if (await Permissions.RequestAsync<Permissions.PostNotifications>() != PermissionStatus.Granted)
+            {
+                await DisplayAlertAsync("Test", "Bitte Android-Benachrichtigungen erlauben.", "OK");
+                return;
+            }
+            var parts = (await target.TestRequest(null, stop.Token)).Split(':');
+            if (parts.Length != 2 || parts[0].Length != 6 || !parts[0].All(char.IsAsciiDigit) ||
+                !Guid.TryParseExact(parts[1], "N", out _)) throw new HttpRequestException();
+            var end = DateTimeOffset.UtcNow.AddMinutes(2);
+            while (DateTimeOffset.UtcNow < end)
+            {
+                button.Text = $"Code {parts[0]}  ·  {(int)(end - DateTimeOffset.UtcNow).TotalSeconds} s  ·  Abbrechen";
+                await Task.Delay(2000, stop.Token);
+                if (await target.TestRequest(parts[1], stop.Token) != "notify") continue;
+                stop.Token.ThrowIfCancellationRequested();
+                var sent = ReminderWorker.NotifyTest();
+                await DisplayAlertAsync("Test empfangen", sent
+                    ? "Prüfe die Android-Benachrichtigungen. Der Test ist angekommen."
+                    : "Der Test kam an. Bitte prüfe die Android-Berechtigung und den Kanal „Abholungen und Chat“.", "OK");
+                return;
+            }
+            await DisplayAlertAsync("Test beendet", "Der Code ist abgelaufen. Starte bei Bedarf einen neuen Test.", "OK");
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            if (!stop.IsCancellationRequested)
+                await DisplayAlertAsync("Test beendet", "Code abgelaufen oder Server nicht erreichbar. Prüfe die Serverversion und starte den Test erneut.", "OK");
+        }
+        finally
+        {
+            activeTest = null;
+            button.Text = "Test empfangen";
+        }
+    }
+
     private void ShowSetup()
     {
+        activeTest?.Cancel();
         activeOrigin = null;
         web.Source = null;
         status.Text = "";
@@ -236,8 +296,12 @@ internal sealed partial class HouseholdPage : ContentPage
             web.Source = origin.AbsoluteUri;
             Content = dashboard;
             if (changed)
+            {
                 ReminderWorker.ResetDelivery();
+                PickupWidget.Render(Platform.AppContext, null);
+            }
             ReminderWorker.Schedule();
+            ReminderWorker.RefreshWidget();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {

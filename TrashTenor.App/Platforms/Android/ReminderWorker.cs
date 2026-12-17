@@ -30,6 +30,14 @@ public sealed class ReminderWorker(Context context, WorkerParameters parameters)
         WorkManager.GetInstance(Platform.AppContext).EnqueueUniquePeriodicWork(WorkName, ExistingPeriodicWorkPolicy.Keep!, request);
     }
 
+    internal static void RefreshWidget()
+    {
+        if (!PickupWidget.Installed(Platform.AppContext)) return;
+        var request = (OneTimeWorkRequest)new OneTimeWorkRequest.Builder(
+            Java.Lang.Class.FromType(typeof(ReminderWorker))).Build();
+        WorkManager.GetInstance(Platform.AppContext).EnqueueUniqueWork("pickup-refresh", ExistingWorkPolicy.Keep!, request);
+    }
+
     internal static void Configure(string name, bool chats, bool confirmations)
     {
         lock (DeliveryLock)
@@ -45,6 +53,7 @@ public sealed class ReminderWorker(Context context, WorkerParameters parameters)
     {
         WorkManager.GetInstance(Platform.AppContext).CancelUniqueWork(WorkName);
         ResetDelivery();
+        PickupWidget.Render(Platform.AppContext, null);
     }
 
     internal static void ResetDelivery()
@@ -90,7 +99,8 @@ public sealed class ReminderWorker(Context context, WorkerParameters parameters)
 
     private async Task<Result> Check()
     {
-        if (!Preferences.Default.Get("reminders.chat", false) &&
+        if (!PickupWidget.Installed(ApplicationContext) &&
+            !Preferences.Default.Get("reminders.chat", false) &&
             !Preferences.Default.Get("reminders.confirmations", false) &&
             ReminderRules.Window(DateTimeOffset.UtcNow) is null)
             return Result.InvokeSuccess();
@@ -112,6 +122,7 @@ public sealed class ReminderWorker(Context context, WorkerParameters parameters)
             if (revision != connectionRevision || stopped.IsCancellationRequested)
                 return Result.InvokeSuccess();
 
+            PickupWidget.Render(ApplicationContext, dashboard);
             var now = DateTimeOffset.UtcNow;
             var window = ReminderRules.Window(now);
             if (Preferences.Default.Get("reminders.chat", false))
@@ -140,6 +151,9 @@ public sealed class ReminderWorker(Context context, WorkerParameters parameters)
 
     private static void CancelNotification(Context context) =>
         (context.GetSystemService(Context.NotificationService) as NotificationManager)?.Cancel(NotificationId);
+
+    internal static bool NotifyTest() =>
+        Notify(Platform.AppContext, "Die Testnachricht aus deinem Haushalt ist angekommen.", 4, "Trash Tenor · Test");
 
     private static bool Notify(Context context, string text, int id = NotificationId, string title = "Abholung morgen")
     {

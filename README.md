@@ -152,6 +152,20 @@ Beim Start prüft die App in der Regel einmal pro Tag das neueste öffentliche R
 
 Falls Android nach der Berechtigung für diese Installationsquelle fragt, erlaube sie für Trash Tenor und tippe anschließend erneut auf **Nach Updates suchen**. Du kannst die Berechtigung nach der Installation wieder ausschalten.
 
+### Widget für den Startbildschirm
+
+Halte eine freie Stelle auf dem Android-Startbildschirm gedrückt und wähle **Widgets → Trash Tenor · Abholung**. Das Widget zeigt den nächsten Abholtag, das Kürzel und offene (○) oder bestätigte (✓) Tonnen. Antippen öffnet die App. Kürzel und Termine sind damit auf dem Startbildschirm sichtbar.
+
+Mit installiertem Widget ruft Android den Kalender auch außerhalb der Erinnerungszeiten regelmäßig ab. Der Zeitstempel zeigt den letzten erfolgreichen Abruf. Android kann den Abruf verzögern. Das Widget kann einen schlafenden Render-Dienst wecken.
+
+### Test vom Browser oder einem zweiten Android-Handy
+
+1. Auf dem Zielhandy anmelden, **Test empfangen** antippen und Benachrichtigungen erlauben. Die App offen lassen.
+2. Im selben Haushalt im Browser oder auf dem zweiten Handy **Verwaltung → Android-Test senden** öffnen. Den sechsstelligen Code des Zielhandys eingeben und senden.
+3. Auf dem Zielhandy die Android-Benachrichtigungen prüfen. Der Code gilt zwei Minuten und nur einmal. Während des Tests fragt die App alle zwei Sekunden beim eigenen Server nach. Es wird kein Termin und keine Chatnachricht angelegt.
+
+Der Test prüft die Verbindung zum Server und den nativen Benachrichtigungskanal. Den zeitgesteuerten Hintergrundabruf prüfst du separat.
+
 ### Gerätetest ohne Google Play
 
 - [ ] Im gewünschten Android-Profil anmelden und Bestätigungen aktivieren. Eine offene Tonne für morgen auswählen.

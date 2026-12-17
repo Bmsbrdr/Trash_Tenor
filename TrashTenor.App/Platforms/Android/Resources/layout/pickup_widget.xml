@@ -1,0 +1,15 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/pickup_panel" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical" android:background="@drawable/widget_panel"
+    android:paddingHorizontal="16dp" android:paddingVertical="10dp" android:padding="12dp">
+    <TextView android:id="@+id/pickup_header" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="TRASH TENOR" android:textStyle="bold" android:textColor="#FFDB75" android:textSize="12sp" android:maxLines="1"/>
+    <TextView android:id="@+id/pickup_day" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Nächste Abholung" android:textSize="20sp" android:textStyle="bold" android:textColor="#FFFFFF"
+        android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:id="@+id/pickup_bins" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Kalender öffnen" android:textSize="15sp" android:textColor="#FFFFFF"
+        android:maxLines="2" android:ellipsize="end"/>
+    <TextView android:id="@+id/pickup_stamp" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Trash Tenor öffnen  →" android:textSize="12sp" android:textColor="#BEE2D7" android:maxLines="1"/>
+</LinearLayout>

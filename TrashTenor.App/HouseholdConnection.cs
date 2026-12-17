@@ -54,6 +54,17 @@ internal sealed record HouseholdConnection(Uri Origin, string Key)
             : null;
     }
 
+    internal async Task<string> TestRequest(string? token, CancellationToken cancellation)
+    {
+        var path = token is null ? "api/android-test/start" : "api/android-test/poll";
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(Origin, path));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Key);
+        if (token is not null) request.Headers.Add("X-Test-Token", token);
+        using var response = await Http.SendAsync(request, cancellation);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync(cancellation);
+    }
+
     internal async Task<DashboardDto?> GetDashboard(CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(Origin, "api/dashboard"));
