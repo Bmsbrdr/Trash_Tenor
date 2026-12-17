@@ -2,6 +2,8 @@
 
 Ein gemeinsamer Abfallkalender für einen Haushalt. Ein Kürzel übernimmt den ganzen Abholtag, auch wenn mehrere Tonnen anstehen. Jede Tonne lässt sich einzeln als herausgestellt markieren und wieder öffnen. Im Terminchat können Bewohner den Dienst untereinander besprechen.
 
+[**Android-App herunterladen ↗**](https://github.com/Bmsbrdr/Trash_Tenor/releases/latest/download/Trash-Tenor.apk) · [Installation und Gerätetest](#android)
+
 ## Schnellstart für deinen Haushalt
 
 Du brauchst einen Browser und eigene Konten bei [Neon](https://console.neon.tech/) und [Render](https://dashboard.render.com/). Neon speichert eure Daten, Render betreibt eure App. Du kannst direkt das fertige Docker-Image verwenden. Ein GitHub-Konto, eine lokale Docker-Installation und Programmierkenntnisse sind dafür nicht erforderlich.
@@ -138,6 +140,23 @@ Als private Render-Umgebungsvariablen ein dauerhaftes VAPID-Paar (P-256, Base64U
 
 ## Android
 
+1. Öffne auf deinem Handy die [GitHub Releases](https://github.com/Bmsbrdr/Trash_Tenor/releases/latest) und lade unter **Assets** die Datei **Trash-Tenor.apk** herunter. Die Datei **SHA256SUMS** enthält die Prüfsumme.
+2. Öffne die APK und bestätige die Installation. Falls eine Debug-Version installiert ist, deinstalliere sie zuerst. Dabei gehen die lokalen Einstellungen verloren. Für spätere Updates die neue Release-APK über die alte installieren.
+3. Gib die HTTPS-Adresse deines Haushalts und den Haushaltsschlüssel ein. Wähle **Erinnerungen**, erlaube Android-Benachrichtigungen und richte Kürzel, Chat und Bestätigungen ein.
+
+### Gerätetest ohne Google Play
+
+- [ ] Im gewünschten Android-Profil anmelden und Bestätigungen aktivieren. Eine offene Tonne für morgen auswählen.
+- [ ] Die App in den Hintergrund legen und den ersten erfolgreichen Hintergrundabruf abwarten. Er legt den Ausgangsstand fest. Bei eigenem Server ist der Abruf als `GET /api/dashboard` im Zugriffsprotokoll erkennbar, sofern dieses aktiviert ist.
+- [ ] Im Browser die Tonne bestätigen. Beim nächsten Abruf sollte genau eine Meldung mit Tonnenart und Datum erscheinen. Beim folgenden Abruf darf sie sich nicht wiederholen.
+- [ ] Bei aktivierten Chathinweisen eine Nachricht im Browser schreiben und die Meldung auf dem Handy prüfen.
+
+Android vergleicht den aktuellen Stand mit dem letzten Abruf. Auch eigene Bestätigungen können eine Meldung auslösen. Zwischen zwei Abrufen wieder zurückgenommene Bestätigungen bleiben unsichtbar. Bei parallelem Web Push können doppelte Meldungen erscheinen.
+
+### Eigene Builds
+
+Der Workflow `android.yml` veröffentlicht im Originalprojekt nach Änderungen an App, gemeinsamer Bibliothek oder Build-Konfiguration auf main sowie bei manuellem Start auf main eine APK mit fortlaufender Versionsnummer. Das Environment `production` benötigt `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` und `ANDROID_KEY_PASSWORD`. Für Updates denselben Signaturschlüssel behalten.
+
 Android SDK und JDK über Visual Studio mit der Komponente „.NET Multi-platform App UI development“ oder den .NET-Android-Werkzeugen einrichten. Aus dem Projektordner bauen und auf einem angeschlossenen Gerät oder Emulator starten:
 
 ```powershell
@@ -148,7 +167,7 @@ dotnet build TrashTenor.App/TrashTenor.App.csproj -t:Run -c Debug -f net10.0-and
 
 Beim ersten Start die HTTPS-Adresse des Dienstes und den Haushaltsschlüssel eingeben und Android-Benachrichtigungen erlauben. Für den lokalen Emulator ist im Debug-Build `http://10.0.2.2:8080` die Adresse des Entwicklungsrechners.
 
-Unter **Erinnerungen** das eigene Kürzel separat für Android eintragen (leer für alle Dienste) und optional Chathinweise aktivieren. Der erste Abruf setzt den Ausgangsstand. Danach meldet Android neue Nachrichten einschließlich eigener beim nächsten Hintergrundabruf. Mit aktivem Chat prüft WorkManager ungefähr alle 15 Minuten, auch außerhalb der Erinnerungsfenster. Das kann einen schlafenden Server wecken. In der Zeitzone Europe/Berlin gibt es am Vorabend je ein Erinnerungsfenster ab 18, 19, 20 und 21 Uhr. Pro Gerät und Fenster erscheint höchstens ein Hinweis für die noch offenen Tonnen. Android bestimmt die tatsächliche Ausführungszeit. Nach einem verspäteten Abruf zählt nur das aktuelle Fenster, ab 22 Uhr endet die Erinnerung. Chatnachrichten erscheinen im geöffneten Gespräch.
+Unter **Erinnerungen** das eigene Kürzel separat für Android eintragen (leer für alle Dienste) und optional Chathinweise aktivieren. Der erste Abruf setzt den Ausgangsstand. Danach meldet Android neue Nachrichten einschließlich eigener beim nächsten Hintergrundabruf. Mit aktivem Chat oder aktivierten Bestätigungen prüft WorkManager ungefähr alle 15 Minuten, auch außerhalb der Erinnerungsfenster. Das kann einen schlafenden Server wecken. In der Zeitzone Europe/Berlin gibt es am Vorabend je ein Erinnerungsfenster ab 18, 19, 20 und 21 Uhr. Pro Gerät und Fenster erscheint höchstens ein Hinweis für die noch offenen Tonnen. Android bestimmt die tatsächliche Ausführungszeit. Nach einem verspäteten Abruf zählt nur das aktuelle Fenster, ab 22 Uhr endet die Erinnerung. Chatnachrichten erscheinen im geöffneten Gespräch.
 
 ## Prüfen
 
