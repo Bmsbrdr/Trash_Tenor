@@ -5,7 +5,7 @@ using TrashTenor.App.Platforms.Android;
 
 namespace TrashTenor.App;
 
-internal sealed class HouseholdPage : ContentPage
+internal sealed partial class HouseholdPage : ContentPage
 {
     private readonly Entry server = new()
     {
@@ -26,32 +26,94 @@ internal sealed class HouseholdPage : ContentPage
 
     internal HouseholdPage()
     {
-        BackgroundColor = Color.FromArgb("#faf7ee");
+        var pine = Color.FromArgb("#103E39");
+        var ink = Color.FromArgb("#153C36");
+        var muted = Color.FromArgb("#47655E");
+        var mint = Color.FromArgb("#E0F1E8");
+        BackgroundColor = Color.FromArgb("#F4F7F1");
         SafeAreaEdges = new SafeAreaEdges(SafeAreaRegions.Container);
+
+        Label Caption(string text) => new() { Text = text, FontSize = 15, FontAttributes = FontAttributes.Bold, TextColor = ink };
+        void StyleButton(Button button, Color background, Color foreground)
+        {
+            button.BackgroundColor = background;
+            button.TextColor = foreground;
+            button.CornerRadius = 14;
+            button.FontAttributes = FontAttributes.Bold;
+            button.FontSize = 14;
+            button.MinimumHeightRequest = 48;
+            button.Padding = new Thickness(8, 6);
+        }
+        Border Field(Entry entry)
+        {
+            entry.TextColor = ink;
+            entry.PlaceholderColor = Color.FromArgb("#526960");
+            entry.BackgroundColor = Colors.Transparent;
+            entry.FontSize = 16;
+            return new Border
+            {
+                Content = entry, BackgroundColor = Color.FromArgb("#F5F9F6"),
+                Padding = new Thickness(12, 3), Stroke = Color.FromArgb("#9AB6AB"),
+                StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 12 }
+            };
+        }
+        StyleButton(connect, pine, Colors.White);
+        StyleButton(forget, Color.FromArgb("#FDEBE6"), Color.FromArgb("#862C20"));
+        StyleButton(update, mint, pine);
+        server.Placeholder = "https://dein-haushalt.onrender.com";
+        connect.Text = "Kalender öffnen  →";
+        status.FontSize = 14;
+        status.IsVisible = false;
+        status.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Label.Text)) status.IsVisible = !string.IsNullOrEmpty(status.Text);
+        };
         setup = new ScrollView
         {
             Content = new VerticalStackLayout
             {
-                Padding = new Thickness(24, 32),
-                Spacing = 12,
+                Padding = new Thickness(20, 32), Spacing = 18, MaximumWidthRequest = 510,
                 Children =
                 {
-                    new Label { Text = "Trash Tenor", FontSize = 32, FontAttributes = FontAttributes.Bold },
-                    new Label { Text = "Serveradresse" },
-                    server,
-                    new Label { Text = "Haushaltsschlüssel" },
-                    key,
-                    status,
-                    connect,
-                    forget
+                    new HorizontalStackLayout
+                    {
+                        Spacing = 12,
+                        Children =
+                        {
+                            new Image { Source = "brand.png", HeightRequest = 54, WidthRequest = 54 },
+                            new Label { Text = "Trash Tenor", FontSize = 26, TextColor = pine, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center }
+                        }
+                    },
+                    new Border
+                    {
+                        BackgroundColor = Colors.White, Stroke = Color.FromArgb("#D6E4DC"), Padding = 20,
+                        StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 22 },
+                        Content = new VerticalStackLayout
+                        {
+                            Spacing = 12,
+                            Children =
+                            {
+                                new Label { Text = "Dein Haushalt", TextColor = ink, FontSize = 24, FontAttributes = FontAttributes.Bold },
+                                new Label { Text = "Nutze die Adresse und den Schlüssel eures gemeinsamen Kalenders.", FontSize = 15, TextColor = muted },
+                                Caption("Serveradresse"), Field(server),
+                                Caption("Haushaltsschlüssel"), Field(key),
+                                status, connect, forget
+                            }
+                        }
+                    },
+                    update,
+                    new Label { Text = $"Trash Tenor  ·  Version {AppInfo.Current.VersionString}", TextColor = muted, HorizontalTextAlignment = TextAlignment.Center }
                 }
             }
         };
-        var settings = new Button { Text = "Verbindung", HorizontalOptions = LayoutOptions.End };
-        var notifications = new Button { Text = "Erinnerungen", HorizontalOptions = LayoutOptions.Start };
+        var settings = new Button { Text = "Verbindung" };
+        var notifications = new Button { Text = "Erinnerungen" };
+        StyleButton(settings, mint, pine);
+        StyleButton(notifications, pine, Colors.White);
+        update.Clicked += async (_, _) => await CheckUpdate(true);
         var buttons = new Grid
         {
-            Padding = new Thickness(8, 2),
+            Padding = new Thickness(12, 8), ColumnSpacing = 8,
             ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) }
         };
         buttons.Add(notifications);
@@ -110,7 +172,11 @@ internal sealed class HouseholdPage : ContentPage
         await Connect();
     }
 
-    private async void RestoreLoaded(object? sender, EventArgs args) => await Restore();
+    private async void RestoreLoaded(object? sender, EventArgs args)
+    {
+        await Restore();
+        await CheckUpdate(false);
+    }
 
     private void ShowSetup()
     {

@@ -144,6 +144,14 @@ Als private Render-Umgebungsvariablen ein dauerhaftes VAPID-Paar (P-256, Base64U
 2. Öffne die APK und bestätige die Installation. Falls eine Debug-Version installiert ist, deinstalliere sie zuerst. Dabei gehen die lokalen Einstellungen verloren. Für spätere Updates die neue Release-APK über die alte installieren.
 3. Gib die HTTPS-Adresse deines Haushalts und den Haushaltsschlüssel ein. Wähle **Erinnerungen**, erlaube Android-Benachrichtigungen und richte Kürzel, Chat und Bestätigungen ein.
 
+### App aktualisieren
+
+Installiere die erste Version mit Updatefunktion einmal über den [APK-Download](https://github.com/Bmsbrdr/Trash_Tenor/releases/latest/download/Trash-Tenor.apk) über die vorhandene Release-Version. Die Anmeldung bleibt dabei erhalten.
+
+Beim Start prüft die App in der Regel einmal pro Tag das neueste öffentliche Release auf GitHub. Dabei erhält GitHub die IP-Adresse, der Haushaltsschlüssel wird nicht mitgesendet. Unter **Verbindung → Nach Updates suchen** kannst du die Prüfung jederzeit selbst starten. Nach deiner Zustimmung lädt die App die APK herunter und vergleicht Prüfsumme, Paketname, Version und Signatur mit den erwarteten Werten. Die Installation bestätigst du in Android.
+
+Falls Android nach der Berechtigung für diese Installationsquelle fragt, erlaube sie für Trash Tenor und tippe anschließend erneut auf **Nach Updates suchen**. Du kannst die Berechtigung nach der Installation wieder ausschalten.
+
 ### Gerätetest ohne Google Play
 
 - [ ] Im gewünschten Android-Profil anmelden und Bestätigungen aktivieren. Eine offene Tonne für morgen auswählen.

@@ -11,6 +11,8 @@
     <ApplicationVersion>1</ApplicationVersion>
   </PropertyGroup>
   <ItemGroup>
+    <MauiIcon Include="Resources/appicon.png" Color="#103E39" />
+    <MauiImage Include="Resources/Images/brand.png" />
     <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.130" />
     <PackageReference Include="Xamarin.AndroidX.Work.Runtime" Version="2.10.3" />
     <ProjectReference Include="../TrashTenor.Shared/TrashTenor.Shared.csproj" />
