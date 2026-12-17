@@ -664,3 +664,9 @@ bindForm("lookup",async data => {
     }));
   }));
 });
+
+bindForm("android-test", async (data, form) => {
+  await api("/android-test/send", "POST", {code: data.get("code")});
+  form.reset();
+  byId("android-result").textContent = "Test gesendet. Prüfe die Benachrichtigungen auf dem Zielhandy.";
+}, (message = "") => { byId("android-result").textContent = message; });

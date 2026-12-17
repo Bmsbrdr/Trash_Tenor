@@ -84,6 +84,16 @@
           <small>Erinnerungen ohne Google Play-Dienste. Lade die APK herunter und gib nach der Installation die Adresse dieses Haushalts ein.</small>
           <a class="secondary" href="https://github.com/Bmsbrdr/Trash_Tenor/releases/latest/download/Trash-Tenor.apk" target="_blank" rel="noopener noreferrer">Android-App herunterladen ↗</a>
         </section>
+        <section class="card stack">
+          <h2>Android-Test senden</h2>
+          <small>Auf dem Zielhandy in der App oben „Test empfangen“ antippen. Den Code hier innerhalb von zwei Minuten eingeben.</small>
+          <form id="android-test" class="stack">
+            <label for="android-code">Einmalcode vom Zielhandy</label>
+            <input id="android-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6 Ziffern" autocomplete="off" required>
+            <button type="submit" class="secondary">Test an Android senden</button>
+            <small id="android-result" role="status"></small>
+          </form>
+        </section>
         <section class="card stack" id="push-card">
           <h2>Benachrichtigungen</h2>
           <small id="push-info" role="status"></small>

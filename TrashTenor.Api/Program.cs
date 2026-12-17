@@ -66,6 +66,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = 429;
+    o.AddPolicy("android-tests", _ => RateLimitPartition.GetFixedWindowLimiter("tests",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 150, Window = TimeSpan.FromMinutes(1) }));
     o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "local",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
 });
@@ -109,6 +111,7 @@ app.MapPost("/api/session", async (KeyRequest input, HttpContext ctx) =>
     return Results.NoContent();
 }).RequireRateLimiting("login");
 app.MapReminderJob();
+app.MapAndroidTests();
 var api = app.MapGroup("/api");
 api.AddEndpointFilter(async (context, next) =>
 {

@@ -33,6 +33,27 @@ public class HouseholdApiTests
             Assert.Equal(HttpStatusCode.Unauthorized,(await browser.GetAsync("/api/dashboard")).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized,(await browser.PostAsJsonAsync("/api/session",new KeyRequest("wrong"))).StatusCode);
             (await browser.PostAsJsonAsync("/api/session",new KeyRequest(key))).EnsureSuccessStatusCode();
+            foreach (var sender in new[] { browser, android })
+            {
+                using var start = await android.PostAsync("/api/android-test/start", null);
+                var parts = (await start.EnsureSuccessStatusCode().Content.ReadAsStringAsync()).Split(':');
+                var code = parts[0];
+                Assert.Matches("^[0-9]{6}$", code);
+                async Task<HttpResponseMessage> Poll(string token)
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Post, "/api/android-test/poll");
+                    request.Headers.Add("X-Test-Token", token);
+                    return await android.SendAsync(request);
+                }
+                Assert.Equal(HttpStatusCode.NoContent, (await Poll(parts[1])).StatusCode);
+                using var guest = app.CreateClient();
+                Assert.Equal(HttpStatusCode.Unauthorized, (await guest.PostAsJsonAsync("/api/android-test/send", new { code })).StatusCode);
+                (await sender.PostAsJsonAsync("/api/android-test/send", new { code })).EnsureSuccessStatusCode();
+                Assert.Equal(HttpStatusCode.BadRequest, (await sender.PostAsJsonAsync("/api/android-test/send", new { code })).StatusCode);
+                Assert.Equal(HttpStatusCode.NotFound, (await Poll("wrong")).StatusCode);
+                Assert.Equal("notify", await (await Poll(parts[1])).Content.ReadAsStringAsync());
+                Assert.Equal(HttpStatusCode.NotFound, (await Poll(parts[1])).StatusCode);
+            }
             var response = await browser.PostAsJsonAsync("/api/people",new NameRequest("a"));
             var author = await response.Content.ReadFromJsonAsync<PersonDto>();
             Assert.NotNull(author);
