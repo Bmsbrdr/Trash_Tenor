@@ -30,3 +30,77 @@ jobs:
           path: TrashTenor.App/bin/Debug/net10.0-android/*-Signed.apk
           if-no-files-found: error
           retention-days: 14
+
+  release:
+    needs: android
+    if: github.repository == 'Bmsbrdr/Trash_Tenor' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    concurrency: android-release
+    steps:
+      - name: Signaturkonfiguration prüfen
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::production benötigt $name"
+              missing=1
+            fi
+          done
+          exit "$missing"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: dotnet workload install maui-android
+      - name: Tests und Release-Build
+        run: |
+          dotnet test TrashTenor.Tests -c Release
+          dotnet publish TrashTenor.App/TrashTenor.App.csproj -c Release -f net10.0-android \
+            -p:AndroidPackageFormats=apk -p:ApplicationVersion="$((GITHUB_RUN_NUMBER + 1))" \
+            -p:ApplicationDisplayVersion="1.0.$GITHUB_RUN_NUMBER" -o "$RUNNER_TEMP/publish"
+      - name: APK signieren und prüfen
+        env:
+          STORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$STORE" | base64 --decode > "$key"
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          apk=("$RUNNER_TEMP"/publish/*-Signed.apk)
+          test "${#apk[@]}" -eq 1
+          "$signer" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD \
+            --key-pass env:KEY_PASSWORD --out Trash-Tenor.apk "${apk[0]}"
+          "$signer" verify --verbose --print-certs Trash-Tenor.apk
+          sha256sum Trash-Tenor.apk > SHA256SUMS
+      - name: GitHub Release erstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="android-v1.0.$GITHUB_RUN_NUMBER"
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[].tag_name | select(startswith("android-v1.0.")) | split(".")[-1] | tonumber] | max // 0')
+          if (( previous >= GITHUB_RUN_NUMBER )); then exit 0; fi
+          git fetch --no-tags --unshallow origin main
+          git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- TrashTenor.App TrashTenor.Shared Directory.Build.props .github/workflows/android.yml
+          gh release create "$tag" Trash-Tenor.apk SHA256SUMS --target "$GITHUB_SHA" \
+            --title "Trash Tenor für Android 1.0.$GITHUB_RUN_NUMBER" \
+            --notes "Trash-Tenor.apk installieren und die eigene HTTPS-Serveradresse und den Haushaltsschlüssel eingeben. Bei einem Wechsel von einer Debug-Version diese vorher deinstallieren." --latest

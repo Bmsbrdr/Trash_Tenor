@@ -36,16 +36,16 @@ internal sealed record HouseholdConnection(Uri Origin, string Key)
     {
         var stored = await SecureStorage.Default.GetAsync(StorageKey);
         if (stored is null) return null;
-        var connection = JsonSerializer.Deserialize<HouseholdConnection>(stored);
+        var connection = JsonSerializer.Deserialize(stored, AppJson.Default.HouseholdConnection);
         return connection is not null && ParseOrigin(connection.Origin.AbsoluteUri) is not null ? connection : null;
     }
 
-    internal Task Save() => SecureStorage.Default.SetAsync(StorageKey, JsonSerializer.Serialize(this));
+    internal Task Save() => SecureStorage.Default.SetAsync(StorageKey, JsonSerializer.Serialize(this, AppJson.Default.HouseholdConnection));
     internal static void Clear() => SecureStorage.Default.Remove(StorageKey);
 
     internal async Task<string?> SignIn()
     {
-        using var response = await Http.PostAsJsonAsync(new Uri(Origin, "api/session"), new KeyRequest(Key));
+        using var response = await Http.PostAsJsonAsync(new Uri(Origin, "api/session"), new KeyRequest(Key), AppJson.Default.KeyRequest);
         if (response.StatusCode == HttpStatusCode.Unauthorized)
             return null;
         response.EnsureSuccessStatusCode();
@@ -62,6 +62,12 @@ internal sealed record HouseholdConnection(Uri Origin, string Key)
         if (response.StatusCode == HttpStatusCode.Unauthorized)
             return null;
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<DashboardDto>(cancellationToken);
+        return await response.Content.ReadFromJsonAsync(AppJson.Default.DashboardDto, cancellationToken);
     }
 }
+
+[System.Text.Json.Serialization.JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[System.Text.Json.Serialization.JsonSerializable(typeof(HouseholdConnection))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(KeyRequest))]
+[System.Text.Json.Serialization.JsonSerializable(typeof(DashboardDto))]
+internal partial class AppJson : System.Text.Json.Serialization.JsonSerializerContext { }

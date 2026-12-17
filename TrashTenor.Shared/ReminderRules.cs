@@ -23,6 +23,21 @@ public static class ReminderRules
         return day.Person == null ? $"Heute herausstellen: {names}. Noch nicht zugeteilt." : $"{day.Person} muss heute herausstellen: {names}.";
     }
 
+    public static (string Snapshot, string? Message) Confirmations(DashboardDto dashboard, string previous)
+    {
+        var open = new List<string>();
+        var newlyDone = new List<string>();
+        var previouslyOpen = previous.Split('|', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+        foreach (var day in dashboard.Days)
+        foreach (var bin in day.Bins)
+        {
+            var id = FormattableString.Invariant($"{day.Date:yyyyMMdd}-{bin.Id}");
+            if (!bin.Done) open.Add(id);
+            else if (previouslyOpen.Contains(id)) newlyDone.Add($"{BinLabel(bin)} am {day.Date:dd.MM.}");
+        }
+        return (string.Join("|", open), newlyDone.Count == 0 ? null : string.Join(", ", newlyDone));
+    }
+
     private static string BinLabel(BinDto bin)
     {
         var name = string.IsNullOrWhiteSpace(bin.Color) ? bin.Type : $"{bin.Type} ({bin.Color})";

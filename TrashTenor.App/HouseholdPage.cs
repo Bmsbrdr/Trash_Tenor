@@ -215,7 +215,8 @@ internal sealed class HouseholdPage : ContentPage
             initialValue: Preferences.Default.Get("reminders.person", ""), maxLength: 20);
         if (name == null) return;
         var chats = await DisplayAlertAsync("Terminchat", "Auch über neue Chatnachrichten im Hintergrund informieren?", "Ja", "Nein");
-        ReminderWorker.Configure(name.Trim(), chats);
+        var confirmations = await DisplayAlertAsync("Bestätigungen", "Melden, wenn eine Tonne als herausgestellt markiert wird? Auch eigene Bestätigungen werden gemeldet.", "Ja", "Nein");
+        ReminderWorker.Configure(name.Trim(), chats, confirmations);
     }
 
     private static Task<bool> SetCookie(CookieManager cookies, Uri origin, string value)

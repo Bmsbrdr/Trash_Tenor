@@ -30,13 +30,14 @@ public sealed class ReminderWorker(Context context, WorkerParameters parameters)
         WorkManager.GetInstance(Platform.AppContext).EnqueueUniquePeriodicWork(WorkName, ExistingPeriodicWorkPolicy.Keep!, request);
     }
 
-    internal static void Configure(string name, bool chats)
+    internal static void Configure(string name, bool chats, bool confirmations)
     {
         lock (DeliveryLock)
         {
             ResetDelivery();
             Preferences.Default.Set("reminders.person", name);
             Preferences.Default.Set("reminders.chat", chats);
+            Preferences.Default.Set("reminders.confirmations", confirmations);
         }
     }
 
@@ -55,6 +56,9 @@ public sealed class ReminderWorker(Context context, WorkerParameters parameters)
             Preferences.Default.Remove("reminders.person");
             Preferences.Default.Remove("reminders.chat");
             Preferences.Default.Remove("reminders.message");
+            Preferences.Default.Remove("reminders.confirmations");
+            Preferences.Default.Remove("reminders.snapshot");
+            (Platform.AppContext.GetSystemService(Context.NotificationService) as NotificationManager)?.Cancel(3);
             (Platform.AppContext.GetSystemService(Context.NotificationService) as NotificationManager)?.Cancel(2);
             CancelNotification(Platform.AppContext);
         }
@@ -86,7 +90,9 @@ public sealed class ReminderWorker(Context context, WorkerParameters parameters)
 
     private async Task<Result> Check()
     {
-        if (!Preferences.Default.Get("reminders.chat", false) && ReminderRules.Window(DateTimeOffset.UtcNow) is null)
+        if (!Preferences.Default.Get("reminders.chat", false) &&
+            !Preferences.Default.Get("reminders.confirmations", false) &&
+            ReminderRules.Window(DateTimeOffset.UtcNow) is null)
             return Result.InvokeSuccess();
 
         int revision;
@@ -114,6 +120,13 @@ public sealed class ReminderWorker(Context context, WorkerParameters parameters)
                 if (last < 0 || (dashboard.LastMessageId > last &&
                     Notify(ApplicationContext, "Neue Nachricht im Terminchat.", 2, "Trash Tenor")))
                     Preferences.Default.Set("reminders.message", dashboard.LastMessageId);
+            }
+            if (Preferences.Default.Get("reminders.confirmations", false))
+            {
+                var previous = Preferences.Default.Get("reminders.snapshot", "");
+                var (snapshot, message) = ReminderRules.Confirmations(dashboard, previous);
+                if (message is null || Notify(ApplicationContext, message, 3, "Tonne herausgestellt"))
+                    Preferences.Default.Set("reminders.snapshot", snapshot);
             }
             var text = ReminderRules.Text(dashboard, now, Preferences.Default.Get("reminders.person", ""));
             if (window is null || text is null)
