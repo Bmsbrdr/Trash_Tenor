@@ -2,6 +2,56 @@
 
 Ein gemeinsamer Abfallkalender für einen Haushalt. Ein Kürzel übernimmt den ganzen Abholtag, auch wenn mehrere Tonnen anstehen. Jede Tonne lässt sich einzeln als herausgestellt markieren und wieder öffnen. Im Terminchat können Bewohner den Dienst untereinander besprechen.
 
+## Schnellstart für deinen Haushalt
+
+Du brauchst einen Browser und eigene Konten bei [Neon](https://console.neon.tech/) und [Render](https://dashboard.render.com/). Neon speichert eure Daten, Render betreibt eure App. Du kannst direkt das fertige Docker-Image verwenden. Ein GitHub-Konto, eine lokale Docker-Installation und Programmierkenntnisse sind dafür nicht erforderlich.
+
+### 1. Zugang und Datenbank vorbereiten
+
+- [ ] Erzeuge im Passwortmanager ein zufälliges Passwort mit mindestens 32 Buchstaben und Ziffern. Speichere es als **Haushaltsschlüssel**. Alle im Haushalt melden sich damit an.
+- [ ] Erstelle in [Neon](https://console.neon.tech/) ein eigenes Projekt mit einer leeren PostgreSQL-Datenbank. Wähle möglichst dieselbe Region wie später bei Render, zum Beispiel Frankfurt.
+- [ ] Öffne **Connect → Postgres database**. Wähle deine Datenbank und die zugehörige Eigentümerrolle. Schalte **Connection pooling** für eine direkte Verbindung aus. Kopiere mit **Copy snippet** die vollständige Adresse ab `postgresql://` samt Passwort und SSL-Optionen.
+
+<details>
+<summary>Alternativ den Haushaltsschlüssel lokal mit PowerShell erzeugen</summary>
+
+Führe diese Befehle auf deinem eigenen Rechner aus und speichere die Ausgabe sicher.
+
+```powershell
+$bytes = New-Object byte[] 32
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+[Convert]::ToBase64String($bytes)
+```
+
+</details>
+
+### 2. App auf Render starten
+
+- [ ] Wähle im [Render-Dashboard](https://dashboard.render.com/) **New → Web Service → Existing Image**. Gib `bmsbrdr/trash-tenor:latest` ein und klicke auf **Connect**.
+- [ ] Vergib einen verfügbaren Dienstnamen, wähle die Region und den Tarif **Free**.
+- [ ] Lege unter **Environment Variables** diese beiden Einträge an.
+
+  | Key | Value |
+  | --- | --- |
+  | `DATABASE_URL` | Vollständige PostgreSQL-Adresse aus Neon |
+  | `HOUSEHOLD_KEY` | Gespeicherter Haushaltsschlüssel aus dem Passwortmanager |
+
+- [ ] Setze unter **Advanced → Health Check Path** den Wert `/health`. Klicke auf **Deploy Web Service**. Die App erstellt die Tabellen beim ersten Start automatisch.
+- [ ] Sobald der Dienst **Live** ist, öffne die angezeigte HTTPS-Adresse und melde dich mit dem Haushaltsschlüssel an.
+
+> [!IMPORTANT]
+> Verwende pro Haushalt einen eigenen Dienst und eine eigene Datenbank. Ohne `DATABASE_URL` speichert die App lokal in SQLite. Auf [Render Free](https://render.com/docs/free) gehen diese lokalen Daten bei einem Neustart oder Ruhezustand verloren.
+
+### 3. Den ersten Dienst einteilen
+
+- [ ] Lege unter **Verwaltung → Kürzel** für jede Person ein Kürzel an. Wähle unter **Mein Profil** dein eigenes aus.
+- [ ] Suche unter **Abfallkalender finden** nach PLZ oder Ort, wähle die Straße und bestätige die Vorschau. Fehlt dein Ort, lade unter **Kalenderdatei importieren** die iCal-Datei deiner Kommune hoch.
+- [ ] Prüfe in der Übersicht, ob der nächste Abholtag, die Tonnen und das zuständige Kürzel stimmen.
+- [ ] Teile die **App-Adresse und den Haushaltsschlüssel** privat mit den Mitbewohnern. Jeder mit dem Schlüssel kann den Haushalt verwalten. Die Neon-Adresse enthält das Datenbankpasswort und bleibt beim Betreiber.
+
+**Optional** · [Benachrichtigungen einrichten](#web-push) · [Android-App](#android) · [Lokal starten](#lokal-starten)
+
 ## Lokal starten
 
 Backend, Web-Oberfläche, Android-App und Tests verwenden .NET 10 LTS. Für Android wird zusätzlich der MAUI-Android-Workload benötigt. Die folgenden Befehle laufen in PowerShell im Projektordner.
@@ -27,7 +77,7 @@ Nach dem Öffnen das eigene Kürzel wählen. Unter **Verwaltung → Mein Profil*
 
 Beim Start, im laufenden Betrieb innerhalb einer Minute nach dem Berliner Tageswechsel und beim ersten API-Zugriff nach einer Pause entfernt der Dienst vergangene Abholtage samt Chats, Quittierungen und Tauschen sowie abgelaufene Abwesenheiten. Während der Server schläft, läuft keine Bereinigung. Für die Rotation bleibt nur die ID der zuletzt zuständigen Person. Heute und später geplante Dienste bleiben erhalten. Die erste Migration auf diese Version entfernt auch Namen und Zeitstempel alter Quittierungen. Die Bereinigung betrifft die aktive Datenbank. Sicherungen des Anbieters können länger bestehen.
 
-Für Render Free die direkte PostgreSQL-URL aus Neon (Connect, Datenbank `trash_tenor`, SSL aktiviert) als geheime Umgebungsvariable `DATABASE_URL` beim Web Service hinterlegen. Ohne diese Variable verwendet das Image SQLite im lokalen Container. Keine Zugangsdaten, Datenbankdateien oder Backups in Git einchecken. Der Dienst legt fehlende Tabellen beim Start an. Ein Wechsel der Datenbank überträgt keine vorhandenen Haushaltsdaten.
+Für Render Free die direkte PostgreSQL-URL aus Neon (Connect, eigene Datenbank, SSL aktiviert) als geheime Umgebungsvariable `DATABASE_URL` beim Web Service hinterlegen. Ohne diese Variable verwendet das Image SQLite im lokalen Container. Keine Zugangsdaten, Datenbankdateien oder Backups in Git einchecken. Der Dienst legt fehlende Tabellen beim Start an. Ein Wechsel der Datenbank überträgt keine vorhandenen Haushaltsdaten.
 
 ## Kalender und Rotation
 
@@ -67,7 +117,7 @@ Auf Render einen Web Service aus dem Image `bmsbrdr/trash-tenor:latest` oder aus
 | Umgebungsvariable | Wert |
 | --- | --- |
 | `HOUSEHOLD_KEY` | Langer, zufälliger gemeinsamer Zugangsschlüssel. Erforderlich. |
-| `DATABASE_URL` | Interne PostgreSQL-URL der Render-Datenbank in derselben Region. Unterstützt werden `postgres://`, `postgresql://` und Npgsql-Verbindungszeichenfolgen. |
+| `DATABASE_URL` | Eigene PostgreSQL-Verbindung, z. B. von Neon. Unterstützt werden `postgres://`, `postgresql://` und Npgsql-Verbindungszeichenfolgen. Ohne diese Variable wird SQLite verwendet. |
 | `PORT` | Von Render vorgegeben. Im Docker-Image gilt standardmäßig 8080. |
 | `ASPNETCORE_ENVIRONMENT` | Auf Render `Production`. Browserzugriff über die HTTPS-Adresse des Dienstes. |
 | `ConnectionStrings__Sqlite` | Optionaler alternativer SQLite-Pfad bei lokalem Betrieb ohne `DATABASE_URL`. |
